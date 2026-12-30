@@ -1,0 +1,49 @@
+name: nethra
+
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: nethra-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?}
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build: ./backend
+    container_name: nethra-api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__Database: Host=db;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+      Nethra__AgentApiKey: ${AGENT_API_KEY:?}
+      Nethra__FrontendOrigin: ${FRONTEND_ORIGIN:-http://localhost:3000}
+      Nethra__QuickScanSeconds: ${QUICK_SCAN_SECONDS:-60}
+      Nethra__FullScanSeconds: ${FULL_SCAN_SECONDS:-300}
+    # Loopback only: the dashboard has no login yet.
+    ports:
+      - "127.0.0.1:5080:8080"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:5080}
+    container_name: nethra-frontend
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "127.0.0.1:3000:3000"
+
+volumes:
+  db-data:

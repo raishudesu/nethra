@@ -1,0 +1,89 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Nethra.ScannerAgent;
+
+public enum ScanType { Quick, Full }
+
+public enum DiscoverySource { Arp, Icmp }
+
+public sealed record DiscoveredDevice(string MacAddress, string IpAddress, string? Hostname, IReadOnlyList<DiscoverySource> DiscoverySources);
+
+public sealed record ScanJob(Guid ScanId, ScanType ScanType, string Subnet, int Attempt, int TimeoutSeconds);
+
+/// <summary>The agent side of docs/api-contracts.md. Every failure to get a successful answer is an <see cref="HttpRequestException"/>.</summary>
+public sealed class NethraApi(HttpClient http)
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
+
+    public static NethraApi Create(AgentOptions options, HttpMessageHandler handler)
+    {
+        var http = new HttpClient(handler)
+        {
+            BaseAddress = new Uri(options.ApiUrl.TrimEnd('/') + "/api/v1/"),
+            Timeout = TimeSpan.FromSeconds(15),
+        };
+        http.DefaultRequestHeaders.Add("X-Agent-Key", options.AgentApiKey);
+        return new NethraApi(http);
+    }
+
+    public async Task<Guid> RegisterAsync(string agentName, LocalNetwork network, CancellationToken cancellationToken)
+    {
+        using var response = await SendAsync(HttpMethod.Post, "agents/register", new
+        {
+            name = agentName,
+            network = new { name = network.Name, subnet = network.Subnet.ToString(), gatewayIp = network.Gateway.ToString(), gatewayMac = network.GatewayMac },
+        }, cancellationToken);
+        return (await response.Content.ReadFromJsonAsync<RegisterResponse>(Json, cancellationToken))!.AgentId;
+    }
+
+    /// <summary>Returns true when the current scan must stop.</summary>
+    public async Task<bool> HeartbeatAsync(Guid agentId, Guid? currentScanId, CancellationToken cancellationToken)
+    {
+        using var response = await SendAsync(HttpMethod.Post, "agents/heartbeat", new { agentId, currentScanId }, cancellationToken);
+        return (await response.Content.ReadFromJsonAsync<HeartbeatResponse>(Json, cancellationToken))!.CancelCurrentScan;
+    }
+
+    public async Task<ScanJob?> GetNextJobAsync(Guid agentId, CancellationToken cancellationToken)
+    {
+        using var response = await SendAsync(HttpMethod.Get, $"agents/jobs/next?agentId={agentId}", null, cancellationToken);
+        return response.StatusCode == HttpStatusCode.NoContent ? null : await response.Content.ReadFromJsonAsync<ScanJob>(Json, cancellationToken);
+    }
+
+    public async Task SubmitResultsAsync(Guid agentId, ScanJob job, DateTime observedAt, IReadOnlyList<DiscoveredDevice> devices, CancellationToken cancellationToken) =>
+        (await SendAsync(HttpMethod.Post, $"agents/jobs/{job.ScanId}/results", new { agentId, job.Attempt, observedAt, devices }, cancellationToken)).Dispose();
+
+    public async Task CompleteAsync(Guid agentId, ScanJob job, string? error, CancellationToken cancellationToken) =>
+        (await SendAsync(HttpMethod.Post, $"agents/jobs/{job.ScanId}/complete", new { agentId, job.Attempt, succeeded = error is null, error }, cancellationToken)).Dispose();
+
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(method, path) { Content = body is null ? null : JsonContent.Create(body, options: Json) };
+        HttpResponseMessage response;
+        try
+        {
+            response = await http.SendAsync(request, cancellationToken);
+        }
+        catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            // HttpClient reports its own timeout as a cancellation, which would look like a cancelled scan.
+            throw new HttpRequestException("The API did not answer in time.", ex);
+        }
+
+        if (response.IsSuccessStatusCode)
+            return response;
+
+        using (response)
+        {
+            var detail = await response.Content.ReadAsStringAsync(cancellationToken);
+            throw new HttpRequestException(
+                $"{method} {path.Split('?')[0]} returned {(int)response.StatusCode}. {detail[..Math.Min(detail.Length, 500)]}".TrimEnd(), null, response.StatusCode);
+        }
+    }
+
+    private sealed record RegisterResponse(Guid AgentId, Guid NetworkId);
+
+    private sealed record HeartbeatResponse(bool CancelCurrentScan);
+}

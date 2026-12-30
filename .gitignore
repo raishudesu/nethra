@@ -1,0 +1,14 @@
+.env
+.env.local
+appsettings.Local.json
+bin/
+obj/
+publish/
+TestResults/
+node_modules/
+.next/
+*.tsbuildinfo
+.vs/
+.idea/
+*.user
+*.log

@@ -1,0 +1,11 @@
+oui.tsv maps IEEE MAC address prefixes to manufacturer names.
+
+Source:     https://www.wireshark.org/download/automated/data/manuf
+            Wireshark builds this file from the IEEE MA-L, MA-M and MA-S registries.
+            The IEEE server (https://standards-oui.ieee.org/oui/oui.csv) refused the download.
+Downloaded: 2026-12-30
+Format:     PREFIX<TAB>Name, one per line. The prefix has 6, 7 or 9 hexadecimal digits
+            (24, 28 or 36 bits). The longest matching prefix wins.
+
+To update: download the source file, drop comments, remove colons, cut each prefix to its
+length (/28 is 7 digits, /36 is 9 digits, no suffix is 6 digits) and keep the full name (column 3).

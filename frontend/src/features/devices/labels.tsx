@@ -1,0 +1,21 @@
+import type { DeviceStatus, TrustStatus } from "@/lib/types";
+
+export function StatusLabel({ status }: { status: DeviceStatus }) {
+  const online = status === "Online";
+  return (
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap ${online ? "" : "text-dim"}`}>
+      <span aria-hidden="true" className={`size-2.5 ${online ? "bg-accent" : "border-2 border-dim"}`} />
+      {status}
+    </span>
+  );
+}
+
+const trustStyles = {
+  Trusted: "text-dim",
+  Unknown: "font-semibold text-warn",
+  Untrusted: "font-semibold text-bad",
+};
+
+export function TrustLabel({ trust }: { trust: TrustStatus }) {
+  return <span className={trustStyles[trust]}>{trust}</span>;
+}

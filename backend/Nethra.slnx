@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Nethra.Api/Nethra.Api.csproj" />
+    <Project Path="src/Nethra.Domain/Nethra.Domain.csproj" />
+    <Project Path="src/Nethra.Infrastructure/Nethra.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Nethra.Tests/Nethra.Tests.csproj" />
+  </Folder>
+</Solution>

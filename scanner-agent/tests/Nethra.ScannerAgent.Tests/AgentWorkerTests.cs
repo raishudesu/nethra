@@ -1,0 +1,274 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Nethra.ScannerAgent.Tests;
+
+public sealed class AgentWorkerTests : IDisposable
+{
+    private const string Key = "0123456789abcdef0123456789abcdef";
+    private static readonly Guid AgentId = Guid.NewGuid();
+    private static readonly Guid ScanId = Guid.NewGuid();
+    private static readonly LocalNetwork Home = new("Wi-Fi", IPAddress.Parse("192.168.1.5"), IPNetwork.Parse("192.168.1.0/24"), IPAddress.Parse("192.168.1.1"), "AA:BB:CC:DD:EE:FF");
+
+    private readonly FakeApi _api = new();
+    private readonly FakeScanner _scanner = new();
+    private readonly AgentWorker _worker;
+
+    public AgentWorkerTests()
+    {
+        _worker = new AgentWorker(NethraApi.Create(new AgentOptions { AgentApiKey = Key }, _api), _scanner, NullLogger<AgentWorker>.Instance)
+        {
+            PollInterval = TimeSpan.FromMilliseconds(10),
+            HeartbeatInterval = TimeSpan.FromMilliseconds(20),
+            FirstRetryDelay = TimeSpan.FromMilliseconds(5),
+            BadKeyRetryDelay = TimeSpan.FromMilliseconds(30),
+        };
+    }
+
+    public void Dispose()
+    {
+        using var noWait = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        _worker.StopAsync(noWait.Token).GetAwaiter().GetResult();
+        _worker.Dispose();
+    }
+
+    [Fact]
+    public async Task Registers_then_heartbeats_and_polls_while_there_is_no_job()
+    {
+        await RunUntil(() => _api.Count("next") >= 3 && _api.Count("heartbeat") >= 3);
+
+        Assert.Equal(1, _api.Count("register"));
+        var register = _api.Body("register");
+        Assert.Equal(Environment.MachineName, register.GetProperty("name").GetString());
+        Assert.Equal("""{"name":"Wi-Fi","subnet":"192.168.1.0/24","gatewayIp":"192.168.1.1","gatewayMac":"AA:BB:CC:DD:EE:FF"}""", register.GetProperty("network").GetRawText());
+        Assert.Equal(JsonValueKind.Null, _api.Body("heartbeat").GetProperty("currentScanId").ValueKind);
+        Assert.All(_api.Requests, request => Assert.Equal(Key, request.Key));
+        Assert.Contains(_api.Requests, request => request.Uri == $"http://localhost:5080/api/v1/agents/jobs/next?agentId={AgentId}");
+    }
+
+    [Fact]
+    public async Task Scans_submits_and_completes()
+    {
+        _api.Jobs.Enqueue(Job());
+        await RunUntil(() => _api.Count("complete") == 1);
+
+        var results = _api.Body("results");
+        Assert.Equal(AgentId, results.GetProperty("agentId").GetGuid());
+        Assert.Equal(2, results.GetProperty("attempt").GetInt32());
+        Assert.EndsWith("Z", results.GetProperty("observedAt").GetString());
+        Assert.Equal("""[{"macAddress":"AA:BB:CC:DD:EE:01","ipAddress":"192.168.1.9","hostname":null,"discoverySources":["Arp","Icmp"]}]""", results.GetProperty("devices").GetRawText());
+        Assert.True(_api.Body("complete").GetProperty("succeeded").GetBoolean());
+        Assert.Equal(ScanType.Full, _scanner.LastType);
+    }
+
+    [Fact]
+    public async Task Results_are_sent_again_after_a_server_error_or_a_lost_connection()
+    {
+        _api.Jobs.Enqueue(Job());
+        _api.Override = (action, count) => (action, count) switch
+        {
+            ("results", 1) => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable),
+            ("results", 2) => throw new HttpRequestException("connection lost"),
+            _ => null,
+        };
+        await RunUntil(() => _api.Count("complete") == 1);
+
+        Assert.Equal(3, _api.Count("results"));
+        Assert.True(_api.Body("complete").GetProperty("succeeded").GetBoolean());
+        Assert.Equal(1, _scanner.Scans);
+    }
+
+    [Fact]
+    public async Task Heartbeats_carry_the_scan_and_a_cancel_stops_it_without_completing()
+    {
+        _api.Jobs.Enqueue(Job());
+        _api.CancelScans = true;
+        _scanner.Scan = token => Task.Delay(Timeout.Infinite, token);
+        await RunUntil(() => _scanner.Cancelled && _api.PollsAfterClaim >= 2);
+
+        Assert.Contains(_api.Requests, r => r.Action == "heartbeat" && r.Body.Contains(ScanId.ToString()));
+        Assert.Equal(0, _api.Count("results"));
+        Assert.Equal(0, _api.Count("complete"));
+    }
+
+    [Fact]
+    public async Task A_scan_over_its_time_limit_is_failed()
+    {
+        _api.Jobs.Enqueue(Job(timeoutSeconds: 1));
+        _scanner.Scan = token => Task.Delay(Timeout.Infinite, token);
+        await RunUntil(() => _api.Count("complete") == 1);
+
+        AssertFailed("within 1 seconds");
+        Assert.Contains(_api.Requests, r => r.Action == "heartbeat" && r.Body.Contains(ScanId.ToString()));
+    }
+
+    [Fact]
+    public async Task A_job_for_another_subnet_is_failed_without_scanning()
+    {
+        _api.Jobs.Enqueue(Job(subnet: "10.0.0.0/24"));
+        await RunUntil(() => _api.Count("complete") == 1);
+
+        AssertFailed("10.0.0.0/24");
+        Assert.Equal(0, _scanner.Scans);
+    }
+
+    [Fact]
+    public async Task A_scan_that_throws_is_failed_and_the_agent_continues()
+    {
+        _api.Jobs.Enqueue(Job());
+        _scanner.Scan = _ => throw new InvalidOperationException("adapter went away");
+        await RunUntil(() => _api.PollsAfterClaim >= 2);
+
+        AssertFailed("adapter went away");
+    }
+
+    [Fact]
+    public async Task A_network_change_during_a_scan_fails_it_and_registers_again()
+    {
+        _api.Jobs.Enqueue(Job());
+        _scanner.Scan = _ =>
+        {
+            _scanner.Network = Home with { GatewayMac = "AA:BB:CC:00:00:01" };
+            return Task.CompletedTask;
+        };
+        await RunUntil(() => _api.Count("register") == 2);
+
+        AssertFailed("network changed");
+        Assert.Contains("AA:BB:CC:00:00:01", _api.Requests.Last(r => r.Action == "register").Body);
+    }
+
+    [Theory]
+    [InlineData("next")]
+    [InlineData("heartbeat")]
+    public async Task An_unknown_agent_registers_again(string action)
+    {
+        // The first heartbeat belongs to the registration itself, so the second one is the periodic one.
+        _api.Override = (a, count) => a == action && count == 2 ? new HttpResponseMessage(HttpStatusCode.NotFound) : null;
+        await RunUntil(() => _api.Count("register") >= 2 && _api.Count("next") >= 4);
+    }
+
+    [Fact]
+    public async Task Survives_api_downtime_and_a_rejected_key()
+    {
+        _api.Override = (action, count) => action != "register" ? null : count switch
+        {
+            1 or 2 => throw new HttpRequestException("connection refused"),
+            3 => new HttpResponseMessage(HttpStatusCode.Unauthorized),
+            4 => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("not json") },
+            _ => null,
+        };
+        await RunUntil(() => _api.Count("next") >= 1);
+
+        Assert.Equal(5, _api.Count("register"));
+    }
+
+    [Fact]
+    public async Task Waits_while_there_is_no_network()
+    {
+        _scanner.Network = null;
+        await RunUntil(() => _scanner.Detections >= 3);
+        Assert.Empty(_api.Requests);
+
+        _scanner.Network = Home;
+        await WaitFor(() => _api.Count("next") >= 1);
+    }
+
+    private void AssertFailed(string reason)
+    {
+        Assert.Equal(0, _api.Count("results"));
+        Assert.False(_api.Body("complete").GetProperty("succeeded").GetBoolean());
+        Assert.Contains(reason, _api.Body("complete").GetProperty("error").GetString());
+    }
+
+    private async Task RunUntil(Func<bool> condition)
+    {
+        await _worker.StartAsync(CancellationToken.None);
+        await WaitFor(condition);
+    }
+
+    private static async Task WaitFor(Func<bool> condition)
+    {
+        for (var i = 0; i < 1000 && !condition(); i++)
+            await Task.Delay(10);
+        Assert.True(condition(), "The expected state was not reached in time.");
+    }
+
+    private static string Job(string subnet = "192.168.1.0/24", int timeoutSeconds = 180) =>
+        $$"""{ "scanId": "{{ScanId}}", "scanType": "Full", "subnet": "{{subnet}}", "attempt": 2, "timeoutSeconds": {{timeoutSeconds}} }""";
+
+    private sealed record Request(string Action, string Uri, string? Key, string Body);
+
+    private sealed class FakeApi : HttpMessageHandler
+    {
+        private int _pollsAfterClaim;
+        private bool _claimed;
+
+        public ConcurrentQueue<Request> Requests { get; } = new();
+        public ConcurrentQueue<string> Jobs { get; } = new();
+        public Func<string, int, HttpResponseMessage?>? Override { get; set; }
+        public bool CancelScans { get; set; }
+        public int PollsAfterClaim => Volatile.Read(ref _pollsAfterClaim);
+
+        public int Count(string action) => Requests.Count(r => r.Action == action);
+
+        public JsonElement Body(string action) => JsonDocument.Parse(Requests.First(r => r.Action == action).Body).RootElement;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var action = request.RequestUri!.AbsolutePath.Split('/')[^1];
+            var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
+            Requests.Enqueue(new Request(action, request.RequestUri.ToString(), request.Headers.GetValues("X-Agent-Key").Single(), body));
+            if (Override?.Invoke(action, Count(action)) is { } response)
+                return response;
+
+            if (action == "next" && _claimed)
+                Interlocked.Increment(ref _pollsAfterClaim);
+            var json = action switch
+            {
+                "register" => $$"""{ "agentId": "{{AgentId}}", "networkId": "{{Guid.NewGuid()}}" }""",
+                "heartbeat" => $$"""{ "cancelCurrentScan": {{(CancelScans && body.Contains(ScanId.ToString()) ? "true" : "false")}} }""",
+                "next" when Jobs.TryDequeue(out var job) => job,
+                _ => null,
+            };
+            _claimed |= action == "next" && json is not null;
+            return json is null
+                ? new HttpResponseMessage(HttpStatusCode.NoContent)
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+        }
+    }
+
+    private sealed class FakeScanner : INetworkScanner
+    {
+        public volatile LocalNetwork? Network = Home;
+        public volatile bool Cancelled;
+        public volatile int Detections;
+        public volatile int Scans;
+        public ScanType LastType { get; private set; }
+        public Func<CancellationToken, Task> Scan { get; set; } = _ => Task.CompletedTask;
+
+        public LocalNetwork Detect()
+        {
+            Interlocked.Increment(ref Detections);
+            return Network ?? throw new NoUsableNetworkException("No connected adapter.");
+        }
+
+        public async Task<IReadOnlyList<DiscoveredDevice>> ScanAsync(LocalNetwork network, ScanType type, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref Scans);
+            LastType = type;
+            try
+            {
+                await Scan(cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                Cancelled = true;
+                throw;
+            }
+            return [new DiscoveredDevice("AA:BB:CC:DD:EE:01", "192.168.1.9", null, [DiscoverySource.Arp, DiscoverySource.Icmp])];
+        }
+    }
+}
