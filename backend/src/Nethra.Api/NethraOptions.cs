@@ -18,4 +18,6 @@ public class NethraOptions
 
     [Range(10, 86400)]
     public int FullScanSeconds { get; set; }
+
+    public bool ServiceInspectionEnabled { get; set; }
 }

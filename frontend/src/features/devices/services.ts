@@ -1,0 +1,46 @@
+// A Map, because the keys to look up are untrusted text: "constructor" would match on a plain object.
+const labels = new Map([
+  ["_googlecast._tcp", "Google Cast"],
+  ["_androidtvremote2._tcp", "Android TV remote"],
+  ["_airplay._tcp", "AirPlay"],
+  ["_raop._tcp", "AirPlay audio"],
+  ["_companion-link._tcp", "Apple device link"],
+  ["_hap._tcp", "Apple HomeKit"],
+  ["_matter._tcp", "Matter smart home"],
+  ["_spotify-connect._tcp", "Spotify Connect"],
+  ["_sonos._tcp", "Sonos"],
+  ["_hue._tcp", "Philips Hue"],
+  ["_esphomelib._tcp", "ESPHome"],
+  ["_mqtt._tcp", "MQTT messaging"],
+  ["_ipp._tcp", "Printing (IPP)"],
+  ["_ipps._tcp", "Printing (secure IPP)"],
+  ["_printer._tcp", "Printing (LPD)"],
+  ["_pdl-datastream._tcp", "Printing (raw)"],
+  ["_uscan._tcp", "Scanning"],
+  ["_scanner._tcp", "Scanning"],
+  ["_http._tcp", "Web page"],
+  ["_https._tcp", "Secure web page"],
+  ["_ssh._tcp", "SSH remote login"],
+  ["_sftp-ssh._tcp", "SFTP file transfer"],
+  ["_smb._tcp", "Windows file sharing"],
+  ["_afpovertcp._tcp", "Apple file sharing"],
+  ["_nfs._tcp", "NFS file sharing"],
+  ["_adisk._tcp", "Time Machine backup"],
+  ["_rfb._tcp", "Screen sharing"],
+  ["_workstation._tcp", "Computer"],
+  ["_device-info._tcp", "Device information"],
+  ["upnp:rootdevice", "UPnP device"],
+  ["urn:schemas-upnp-org:device:basic", "UPnP device"],
+  ["urn:schemas-upnp-org:device:internetgatewaydevice", "Internet router"],
+  ["urn:schemas-upnp-org:device:mediarenderer", "Media player (DLNA)"],
+  ["urn:schemas-upnp-org:device:mediaserver", "Media server (DLNA)"],
+  ["urn:schemas-upnp-org:device:printer", "Printer"],
+  ["urn:schemas-upnp-org:device:zoneplayer", "Sonos"],
+  ["urn:dial-multiscreen-org:service:dial", "App casting (DIAL)"],
+  ["urn:dial-multiscreen-org:device:dial", "App casting (DIAL)"],
+]);
+
+/** Friendly name of an mDNS service type or SSDP device type, or undefined when it is not a common one. */
+export function advertisedServiceLabel(service: string): string | undefined {
+  return labels.get(service.toLowerCase().replace(/\.local\.?$/, "").replace(/^(urn:.+):\d+$/, "$1"));
+}

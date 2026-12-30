@@ -6,13 +6,15 @@ import { Empty, ErrorText, Panel, QueryView, Time } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import type { DeviceDetail, DiscoverySource, TrustStatus } from "@/lib/types";
-import { deviceName } from "./device";
+import { detectedTypeLabel, deviceName } from "./device";
 import { EventList } from "./event-list";
-import { StatusLabel, TrustLabel } from "./labels";
+import { StatusLabel, TrustLabel, TypeLabel } from "./labels";
+import { OpenPorts } from "./open-ports";
 import { useDevice, useDeviceHistory, useEditDevice, useSetTrust, type DeviceEdit } from "./queries";
+import { advertisedServiceLabel } from "./services";
 
-const sourceLabels: Record<DiscoverySource, string> = { Arp: "ARP", Icmp: "ICMP (ping)" };
-const typeIdeas = ["Phone", "Tablet", "Laptop", "Desktop", "TV", "Speaker", "Camera", "Printer", "Router", "Smart home", "Game console"];
+const sourceLabels: Record<DiscoverySource, string> = { Arp: "ARP", Icmp: "ICMP (ping)", Mdns: "mDNS (Bonjour)", Ssdp: "SSDP (UPnP)" };
+const typeIdeas = ["Phone", "Tablet", "Computer", "Laptop", "Desktop", "TV", "Speaker", "Camera", "Printer", "Router", "Storage", "Smart home", "Game console"];
 
 function EditForm({ device }: { device: DeviceDetail }) {
   // Holds only what the user typed, so a background refetch cannot replace it.
@@ -27,6 +29,9 @@ function EditForm({ device }: { device: DeviceDetail }) {
     edit.reset();
     setDraft({ ...draft, ...part });
   };
+  const acceptDetected = (deviceType: string) => {
+    if (!edit.isPending) edit.mutate({ deviceType }, { onSuccess: () => setDraft(({ friendlyName }) => ({ friendlyName })) });
+  };
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
     if (dirty && !edit.isPending) edit.mutate(draft, { onSuccess: () => setDraft({}) });
@@ -37,7 +42,7 @@ function EditForm({ device }: { device: DeviceDetail }) {
       <label className="block">
         <span className="mb-1 block text-dim">Friendly name</span>
         <input
-          className="field" maxLength={100} autoComplete="off" readOnly={edit.isPending} placeholder={device.hostname ?? undefined}
+          className="field" maxLength={100} autoComplete="off" readOnly={edit.isPending} placeholder={device.advertisedName ?? device.hostname ?? undefined}
           value={draft.friendlyName ?? device.friendlyName ?? ""} onChange={(event) => change({ friendlyName: event.target.value })}
         />
       </label>
@@ -48,6 +53,11 @@ function EditForm({ device }: { device: DeviceDetail }) {
           value={draft.deviceType ?? device.deviceType ?? ""} onChange={(event) => change({ deviceType: event.target.value })}
         />
       </label>
+      {device.detectedType && !device.deviceType && (
+        <button type="button" className="btn mt-2" disabled={edit.isPending} onClick={() => acceptDetected(detectedTypeLabel(device.detectedType!))}>
+          Use detected type: {detectedTypeLabel(device.detectedType)}
+        </button>
+      )}
       <datalist id={typeListId}>{typeIdeas.map((type) => <option key={type} value={type} />)}</datalist>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button className="btn btn-primary" disabled={!dirty || edit.isPending}>{edit.isPending ? "Saving…" : "Save"}</button>
@@ -121,11 +131,32 @@ function Detail({ device }: { device: DeviceDetail }) {
               )}
             </Fact>
             <Fact label="Manufacturer">{device.manufacturer ?? "Not known"}</Fact>
+            <Fact label="Model">{device.model ?? "Not known"}</Fact>
+            <Fact label="Type">
+              <TypeLabel device={device} />
+              {device.detectedType && (
+                <span className="block text-dim">
+                  {device.deviceType && `Detected: ${detectedTypeLabel(device.detectedType)}. `}
+                  {device.detectedTypeReason && `Reason: ${device.detectedTypeReason}`}
+                </span>
+              )}
+            </Fact>
+            <Fact label="Advertised name">{device.advertisedName ?? "None"}</Fact>
             <Fact label="Hostname">{device.hostname ?? "Not known"}</Fact>
             <Fact label="Network gateway">{device.isGateway ? "Yes, this is the router" : "No"}</Fact>
             <Fact label="First seen">{formatDateTime(device.firstSeenAt)}</Fact>
             <Fact label="Last seen">{formatDateTime(device.lastSeenAt)} (<Time iso={device.lastSeenAt} />)</Fact>
             <Fact label="Last found by">{device.lastDiscoverySources.map((source) => sourceLabels[source]).join(", ") || "Not known"}</Fact>
+            <Fact label="Advertised services">
+              {device.advertisedServices?.length ? (
+                <ul className="space-y-1">
+                  {device.advertisedServices.map((service, index) => {
+                    const label = advertisedServiceLabel(service);
+                    return <li key={index}>{label && `${label} `}<span className="font-mono text-dim">{service}</span></li>;
+                  })}
+                </ul>
+              ) : "None"}
+            </Fact>
             <Fact label="Device ID" mono>{device.id}</Fact>
           </dl>
         </Panel>
@@ -133,6 +164,7 @@ function Detail({ device }: { device: DeviceDetail }) {
           <EditForm device={device} />
           <TrustForm device={device} />
         </Panel>
+        <OpenPorts device={device} />
         <Panel title="Events" className="lg:col-span-2">
           <QueryView query={history}>
             {(events) => events.length === 0 ? <Empty>No events for this device yet.</Empty> : <EventList events={events} />}

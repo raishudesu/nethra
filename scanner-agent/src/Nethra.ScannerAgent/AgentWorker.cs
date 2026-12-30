@@ -131,14 +131,19 @@ public sealed class AgentWorker(NethraApi api, INetworkScanner scanner, ILogger<
         try
         {
             limit.CancelAfter(TimeSpan.FromSeconds(job.TimeoutSeconds));
-            var devices = await scanner.ScanAsync(network, job.ScanType, limit.Token);
-            var observedAt = DateTime.UtcNow;
-            if (scanner.Detect() != network)
-                return "The network changed during the scan.";
-
-            await RetryAsync(token => api.SubmitResultsAsync(registration.AgentId, job, observedAt, devices, token), limit.Token);
-            logger.LogInformation("Scan {ScanId} reported {Count} devices", job.ScanId, devices.Count);
-            return null;
+            switch (job.ScanType)
+            {
+                case nameof(ScanType.Quick):
+                    return await DiscoverAsync(ScanType.Quick);
+                case nameof(ScanType.Full):
+                    return await DiscoverAsync(ScanType.Full);
+                case "Services" when job.Target is { } target:
+                    return await InspectAsync(target);
+                case "Services":
+                    return "The API sent no target for the port check.";
+                default:
+                    return $"This agent does not know the scan type '{job.ScanType}'. It may be older than the API.";
+            }
         }
         catch (OperationCanceledException) when (!cancelledByApi.IsCancellationRequested && !stoppingToken.IsCancellationRequested)
         {
@@ -152,6 +157,29 @@ public sealed class AgentWorker(NethraApi api, INetworkScanner scanner, ILogger<
         {
             logger.LogDebug(ex, "Scan {ScanId} threw", job.ScanId);
             return ex.Message;
+        }
+
+        async Task<string?> DiscoverAsync(ScanType type)
+        {
+            var devices = await scanner.ScanAsync(network, type, limit.Token);
+            return await SubmitAsync($"{devices.Count} devices", (observedAt, token) => api.SubmitResultsAsync(registration.AgentId, job, observedAt, devices, token));
+        }
+
+        async Task<string?> InspectAsync(ScanTarget target)
+        {
+            var ports = await scanner.InspectAsync(network, target, limit.Token);
+            return await SubmitAsync($"{ports.Count} open ports", (observedAt, token) => api.SubmitServicesAsync(registration.AgentId, job, observedAt, target.MacAddress, ports, token));
+        }
+
+        async Task<string?> SubmitAsync(string summary, Func<DateTime, CancellationToken, Task> submit)
+        {
+            var observedAt = DateTime.UtcNow;
+            if (scanner.Detect() != network)
+                return "The network changed during the scan.";
+
+            await RetryAsync(token => submit(observedAt, token), limit.Token);
+            logger.LogInformation("Scan {ScanId} reported {Summary}", job.ScanId, summary);
+            return null;
         }
     }
 

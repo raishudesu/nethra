@@ -45,11 +45,15 @@ public static class CompleteJob
         else
         {
             scan.Complete(now);
-            var missed = await db.Devices
-                .Where(d => d.NetworkId == scan.NetworkId && d.Status == DeviceStatus.Online && d.LastSeenScanId != scan.Id)
-                .ToListAsync(ct);
-            foreach (var device in missed)
-                device.MissCycle(now);
+            // A services scan looks at one device only, so it says nothing about the others.
+            if (scan.ScanType != ScanType.Services)
+            {
+                var missed = await db.Devices
+                    .Where(d => d.NetworkId == scan.NetworkId && d.Status == DeviceStatus.Online && d.LastSeenScanId != scan.Id)
+                    .ToListAsync(ct);
+                foreach (var device in missed)
+                    device.MissCycle(now);
+            }
         }
 
         await db.SaveChangesAsync(ct);

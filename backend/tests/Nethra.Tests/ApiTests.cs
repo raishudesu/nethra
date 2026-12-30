@@ -151,6 +151,7 @@ public sealed class ApiTests(PostgresFixture postgres) : IAsyncLifetime
             await client.PostAsync("/api/v1/agents/heartbeat", Json("nonsense")),
             await client.GetAsync("/api/v1/agents/jobs/next"),
             await client.PostAsync($"/api/v1/agents/jobs/{Guid.NewGuid()}/results", Json("nonsense")),
+            await client.PostAsync($"/api/v1/agents/jobs/{Guid.NewGuid()}/services", Json("nonsense")),
             await client.PostAsync($"/api/v1/agents/jobs/{Guid.NewGuid()}/complete", Json("nonsense")),
         ];
         Assert.All(responses, r => Assert.Equal(HttpStatusCode.Unauthorized, r.StatusCode));

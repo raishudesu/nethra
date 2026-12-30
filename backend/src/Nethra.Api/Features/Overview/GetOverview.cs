@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Nethra.Infrastructure.Persistence;
 using Nethra.Api.Features.Devices;
 using Nethra.Api.Features.Scans;
@@ -12,16 +13,17 @@ public record AgentResponse(Guid Id, string Name, bool Connected, DateTimeOffset
 
 public record OverviewResponse(
     int TotalDevices, int OnlineDevices, int OfflineDevices, int UnknownDevices, NetworkResponse? Network, AgentResponse? Agent,
-    ScanResponse? ActiveScan, List<DeviceEventResponse> RecentEvents);
+    ScanResponse? ActiveScan, bool ServiceInspectionEnabled, List<DeviceEventResponse> RecentEvents);
 
 public static class GetOverview
 {
     public static void Map(RouteGroupBuilder api) => api.MapGet("/overview", HandleAsync);
 
-    private static async Task<OverviewResponse> HandleAsync(NethraDbContext db, TimeProvider clock, CancellationToken ct)
+    private static async Task<OverviewResponse> HandleAsync(
+        NethraDbContext db, IOptions<NethraOptions> options, TimeProvider clock, CancellationToken ct)
     {
         if (await db.GetActiveNetworkAsync(ct) is not { } network)
-            return new OverviewResponse(0, 0, 0, 0, null, null, null, []);
+            return new OverviewResponse(0, 0, 0, 0, null, null, null, options.Value.ServiceInspectionEnabled, []);
 
         var devices = await db.Devices.Where(d => d.NetworkId == network.Id)
             .Select(d => new { d.Status, d.TrustStatus })
@@ -41,6 +43,7 @@ public static class GetOverview
             new NetworkResponse(network.Id, network.Name, network.Subnet, network.GatewayIp),
             agent is null ? null : new AgentResponse(agent.Id, agent.Name, agent.IsConnected(clock.GetUtcNow()), agent.LastHeartbeatAt),
             scan is null ? null : new ScanResponse(scan),
+            options.Value.ServiceInspectionEnabled,
             await db.DeviceEvents.Where(e => e.Device.NetworkId == network.Id).GetLatestAsync(20, ct));
     }
 }

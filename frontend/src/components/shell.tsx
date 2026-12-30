@@ -11,6 +11,7 @@ import { Time } from "./ui";
 const pages = [
   { href: "/overview", label: "Overview" },
   { href: "/devices", label: "Devices" },
+  { href: "/topology", label: "Topology" },
   { href: "/scans", label: "Scans" },
 ] as const;
 

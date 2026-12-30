@@ -29,6 +29,7 @@ services:
       Nethra__FrontendOrigin: ${FRONTEND_ORIGIN:-http://localhost:3000}
       Nethra__QuickScanSeconds: ${QUICK_SCAN_SECONDS:-60}
       Nethra__FullScanSeconds: ${FULL_SCAN_SECONDS:-300}
+      Nethra__ServiceInspectionEnabled: ${SERVICE_INSPECTION_ENABLED:-false}
     # Loopback only: the dashboard has no login yet.
     ports:
       - "127.0.0.1:5080:8080"

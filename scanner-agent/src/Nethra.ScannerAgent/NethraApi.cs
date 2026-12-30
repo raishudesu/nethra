@@ -7,11 +7,14 @@ namespace Nethra.ScannerAgent;
 
 public enum ScanType { Quick, Full }
 
-public enum DiscoverySource { Arp, Icmp }
+public enum DiscoverySource { Arp, Icmp, Mdns, Ssdp }
 
-public sealed record DiscoveredDevice(string MacAddress, string IpAddress, string? Hostname, IReadOnlyList<DiscoverySource> DiscoverySources);
+public sealed record DiscoveredDevice(string MacAddress, string IpAddress, string? Hostname, IReadOnlyList<DiscoverySource> DiscoverySources, Advertised? Advertised);
 
-public sealed record ScanJob(Guid ScanId, ScanType ScanType, string Subnet, int Attempt, int TimeoutSeconds);
+public sealed record ScanTarget(string IpAddress, string MacAddress);
+
+/// <summary>ScanType stays text, so that a job of a type that this agent does not know can still be read and failed.</summary>
+public sealed record ScanJob(Guid ScanId, string ScanType, string Subnet, int Attempt, int TimeoutSeconds, ScanTarget? Target);
 
 /// <summary>The agent side of docs/api-contracts.md. Every failure to get a successful answer is an <see cref="HttpRequestException"/>.</summary>
 public sealed class NethraApi(HttpClient http)
@@ -54,6 +57,9 @@ public sealed class NethraApi(HttpClient http)
 
     public async Task SubmitResultsAsync(Guid agentId, ScanJob job, DateTime observedAt, IReadOnlyList<DiscoveredDevice> devices, CancellationToken cancellationToken) =>
         (await SendAsync(HttpMethod.Post, $"agents/jobs/{job.ScanId}/results", new { agentId, job.Attempt, observedAt, devices }, cancellationToken)).Dispose();
+
+    public async Task SubmitServicesAsync(Guid agentId, ScanJob job, DateTime observedAt, string macAddress, IReadOnlyList<int> openTcpPorts, CancellationToken cancellationToken) =>
+        (await SendAsync(HttpMethod.Post, $"agents/jobs/{job.ScanId}/services", new { agentId, job.Attempt, observedAt, macAddress, openTcpPorts }, cancellationToken)).Dispose();
 
     public async Task CompleteAsync(Guid agentId, ScanJob job, string? error, CancellationToken cancellationToken) =>
         (await SendAsync(HttpMethod.Post, $"agents/jobs/{job.ScanId}/complete", new { agentId, job.Attempt, succeeded = error is null, error }, cancellationToken)).Dispose();

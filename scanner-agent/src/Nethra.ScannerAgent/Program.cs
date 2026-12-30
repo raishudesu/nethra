@@ -30,7 +30,11 @@ if (scanOnce)
         var devices = await scanner.ScanAsync(network, ScanType.Full, CancellationToken.None);
         Console.WriteLine($"{"IP",-16}{"MAC",-19}{"Hostname",-40}Sources");
         foreach (var device in devices)
+        {
             Console.WriteLine($"{device.IpAddress,-16}{device.MacAddress,-19}{device.Hostname ?? "-",-40}{string.Join(", ", device.DiscoverySources)}");
+            if (device.Advertised is { } advertised)
+                Console.WriteLine($"{"",-16}Name: {advertised.Name ?? "-"} | Model: {advertised.Model ?? "-"} | Manufacturer: {advertised.Manufacturer ?? "-"} | Services: {string.Join(", ", advertised.Services)}");
+        }
         Console.WriteLine($"{devices.Count} devices");
         return 0;
     }

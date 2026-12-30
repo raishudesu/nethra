@@ -4,8 +4,9 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Empty, Panel, QueryView, Time } from "@/components/ui";
 import type { Device } from "@/lib/types";
-import { deviceName } from "../devices/device";
+import { deviceName, effectiveType } from "../devices/device";
 import { EventList } from "../devices/event-list";
+import { TypeLabel } from "../devices/labels";
 import { useDevices } from "../devices/queries";
 import { ScanControls } from "../scans/scan-controls";
 import { AddressMap } from "./address-map";
@@ -27,7 +28,8 @@ function ReviewList({ devices }: { devices: Device[] }) {
         <li key={device.id} className="flex items-baseline justify-between gap-3 px-4 py-2">
           <div className="min-w-0">
             <Link href={`/devices/${device.id}`} className="link font-medium wrap-anywhere">{deviceName(device)}</Link>
-            <p className="text-dim">
+            <p className="text-dim wrap-anywhere">
+              {effectiveType(device) && <><TypeLabel device={device} />, </>}
               {device.isRandomizedMac ? "Private MAC address" : (device.manufacturer ?? "Unknown manufacturer")}, first seen <Time iso={device.firstSeenAt} />
             </p>
           </div>

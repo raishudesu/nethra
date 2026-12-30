@@ -17,6 +17,14 @@ public static class CreateScan
     private static async Task<IResult> HandleAsync(
         CreateScanRequest request, NethraDbContext db, IHubContext<NetworkHub> hub, TimeProvider clock, CancellationToken ct)
     {
+        if (request.ScanType == ScanType.Services)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["scanType"] = ["A services scan is started from the device."],
+            });
+        }
+
         if (await db.GetActiveNetworkAsync(ct) is not { } network)
             return Results.Problem("No network is registered yet.", statusCode: StatusCodes.Status409Conflict);
 

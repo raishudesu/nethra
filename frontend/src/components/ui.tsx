@@ -43,7 +43,6 @@ export function QueryView<T>({ query, children }: { query: UseQueryResult<T>; ch
   // Next.js hydrates pages after the shell. By then the shared cache can hold data that the server HTML lacks.
   const hydrated = useSyncExternalStore(noSubscription, () => true, () => false);
   if (hydrated && query.data !== undefined) {
-    // Connection loss is already reported once, by the page banner.
     const failed = query.error instanceof ApiError && query.error.status > 0;
     return (
       <>
@@ -51,6 +50,10 @@ export function QueryView<T>({ query, children }: { query: UseQueryResult<T>; ch
         {children(query.data)}
       </>
     );
+  }
+  // Connection loss is already reported once, by the page banner.
+  if (hydrated && query.error instanceof ApiError && query.error.status === 0) {
+    return <p className="px-4 py-6 text-dim">No data yet. This loads as soon as the API answers.</p>;
   }
   if (hydrated && query.isError) {
     return (

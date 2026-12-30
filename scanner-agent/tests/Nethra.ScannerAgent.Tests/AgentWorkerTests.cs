@@ -13,6 +13,8 @@ public sealed class AgentWorkerTests : IDisposable
     private static readonly Guid ScanId = Guid.NewGuid();
     private static readonly LocalNetwork Home = new("Wi-Fi", IPAddress.Parse("192.168.1.5"), IPNetwork.Parse("192.168.1.0/24"), IPAddress.Parse("192.168.1.1"), "AA:BB:CC:DD:EE:FF");
 
+    private const string Target = """{ "ipAddress": "192.168.1.9", "macAddress": "AA:BB:CC:DD:EE:01" }""";
+
     private readonly FakeApi _api = new();
     private readonly FakeScanner _scanner = new();
     private readonly AgentWorker _worker;
@@ -59,9 +61,51 @@ public sealed class AgentWorkerTests : IDisposable
         Assert.Equal(AgentId, results.GetProperty("agentId").GetGuid());
         Assert.Equal(2, results.GetProperty("attempt").GetInt32());
         Assert.EndsWith("Z", results.GetProperty("observedAt").GetString());
-        Assert.Equal("""[{"macAddress":"AA:BB:CC:DD:EE:01","ipAddress":"192.168.1.9","hostname":null,"discoverySources":["Arp","Icmp"]}]""", results.GetProperty("devices").GetRawText());
+        Assert.Equal("""[{"macAddress":"AA:BB:CC:DD:EE:01","ipAddress":"192.168.1.9","hostname":null,"discoverySources":["Arp","Icmp"],"advertised":{"name":"TV","model":null,"manufacturer":null,"services":["_airplay._tcp"]}}]""", results.GetProperty("devices").GetRawText());
         Assert.True(_api.Body("complete").GetProperty("succeeded").GetBoolean());
         Assert.Equal(ScanType.Full, _scanner.LastType);
+    }
+
+    [Fact]
+    public async Task Inspects_the_target_and_submits_its_open_ports()
+    {
+        _api.Jobs.Enqueue(Job(scanType: "Services", target: Target));
+        await RunUntil(() => _api.Count("complete") == 1);
+
+        var services = _api.Body("services");
+        Assert.Equal(["agentId", "attempt", "observedAt", "macAddress", "openTcpPorts"], services.EnumerateObject().Select(p => p.Name));
+        Assert.Equal("AA:BB:CC:DD:EE:01", services.GetProperty("macAddress").GetString());
+        Assert.Equal("[22,80]", services.GetProperty("openTcpPorts").GetRawText());
+        Assert.Equal(new ScanTarget("192.168.1.9", "AA:BB:CC:DD:EE:01"), _scanner.LastTarget);
+        Assert.True(_api.Body("complete").GetProperty("succeeded").GetBoolean());
+        Assert.Equal(0, _api.Count("results"));
+    }
+
+    [Fact]
+    public async Task A_port_check_can_be_cancelled_and_carries_heartbeats()
+    {
+        _api.Jobs.Enqueue(Job(scanType: "Services", target: Target));
+        _api.CancelScans = true;
+        _scanner.Scan = token => Task.Delay(Timeout.Infinite, token);
+        await RunUntil(() => _scanner.Cancelled && _api.PollsAfterClaim >= 2);
+
+        Assert.Equal(0, _api.Count("services"));
+        Assert.Equal(0, _api.Count("complete"));
+    }
+
+    [Theory]
+    [InlineData("Services", "null", "no target")]
+    [InlineData("DeepProbe", "null", "'DeepProbe'")]
+    [InlineData("1", "null", "'1'")]
+    public async Task A_job_that_cannot_be_done_is_failed_and_the_agent_continues(string scanType, string target, string reason)
+    {
+        _api.Jobs.Enqueue(Job(scanType: scanType, target: target));
+        await RunUntil(() => _api.PollsAfterClaim >= 2);
+
+        AssertFailed(reason);
+        Assert.Equal(0, _api.Count("services"));
+        Assert.Equal(0, _scanner.Scans);
+        Assert.Equal(1, _api.Count("register"));
     }
 
     [Fact]
@@ -196,8 +240,8 @@ public sealed class AgentWorkerTests : IDisposable
         Assert.True(condition(), "The expected state was not reached in time.");
     }
 
-    private static string Job(string subnet = "192.168.1.0/24", int timeoutSeconds = 180) =>
-        $$"""{ "scanId": "{{ScanId}}", "scanType": "Full", "subnet": "{{subnet}}", "attempt": 2, "timeoutSeconds": {{timeoutSeconds}} }""";
+    private static string Job(string subnet = "192.168.1.0/24", int timeoutSeconds = 180, string scanType = "Full", string target = "null") =>
+        $$"""{ "scanId": "{{ScanId}}", "scanType": "{{scanType}}", "subnet": "{{subnet}}", "attempt": 2, "timeoutSeconds": {{timeoutSeconds}}, "target": {{target}} }""";
 
     private sealed record Request(string Action, string Uri, string? Key, string Body);
 
@@ -247,6 +291,7 @@ public sealed class AgentWorkerTests : IDisposable
         public volatile int Detections;
         public volatile int Scans;
         public ScanType LastType { get; private set; }
+        public ScanTarget? LastTarget { get; private set; }
         public Func<CancellationToken, Task> Scan { get; set; } = _ => Task.CompletedTask;
 
         public LocalNetwork Detect()
@@ -257,8 +302,21 @@ public sealed class AgentWorkerTests : IDisposable
 
         public async Task<IReadOnlyList<DiscoveredDevice>> ScanAsync(LocalNetwork network, ScanType type, CancellationToken cancellationToken)
         {
-            Interlocked.Increment(ref Scans);
             LastType = type;
+            await RunAsync(cancellationToken);
+            return [new DiscoveredDevice("AA:BB:CC:DD:EE:01", "192.168.1.9", null, [DiscoverySource.Arp, DiscoverySource.Icmp], new Advertised("TV", null, null, ["_airplay._tcp"]))];
+        }
+
+        public async Task<IReadOnlyList<int>> InspectAsync(LocalNetwork network, ScanTarget target, CancellationToken cancellationToken)
+        {
+            LastTarget = target;
+            await RunAsync(cancellationToken);
+            return [22, 80];
+        }
+
+        private async Task RunAsync(CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref Scans);
             try
             {
                 await Scan(cancellationToken);
@@ -268,7 +326,6 @@ public sealed class AgentWorkerTests : IDisposable
                 Cancelled = true;
                 throw;
             }
-            return [new DiscoveredDevice("AA:BB:CC:DD:EE:01", "192.168.1.9", null, [DiscoverySource.Arp, DiscoverySource.Icmp])];
         }
     }
 }

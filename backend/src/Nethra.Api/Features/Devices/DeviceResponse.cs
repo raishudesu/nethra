@@ -14,13 +14,21 @@ public class DeviceResponse(Device device, Network network)
     public string IpAddress => device.IpAddress;
     public string? Hostname => device.Hostname;
     public string? FriendlyName => device.FriendlyName;
-    public string? Manufacturer => OuiLookup.Find(device.MacAddress);
+    public string? Manufacturer { get; } = FindManufacturer(device);
     public string? DeviceType => device.DeviceType;
     public bool IsGateway => network.IsGateway(device);
+    public string? AdvertisedName => device.AdvertisedName;
+    public string? Model => device.Model;
+    public DetectedType? DetectedType => Detection?.Type;
     public DeviceStatus Status => device.Status;
     public TrustStatus TrustStatus => device.TrustStatus;
     public DateTimeOffset FirstSeenAt => device.FirstSeenAt;
     public DateTimeOffset LastSeenAt => device.LastSeenAt;
+
+    protected Detection? Detection { get; } = DeviceClassifier.Detect(
+        network.IsGateway(device), device.AdvertisedServices, device.Model, device.OpenTcpPorts, FindManufacturer(device));
+
+    private static string? FindManufacturer(Device device) => OuiLookup.Find(device.MacAddress) ?? device.AdvertisedManufacturer;
 }
 
 public record DeviceAddressResponse(string IpAddress, DateTimeOffset FirstSeenAt, DateTimeOffset LastSeenAt);
@@ -34,6 +42,8 @@ public class DeviceDetailResponse(Device device, Network network) : DeviceRespon
         .ToList();
 
     public List<DiscoverySource> LastDiscoverySources { get; } = device.LastDiscoverySources;
+    public string? DetectedTypeReason => Detection?.Reason;
+    public List<string> AdvertisedServices { get; } = device.AdvertisedServices;
 
     /// <summary>Returns the device as a 200, or a 404 when it does not exist.</summary>
     public static async Task<IResult> GetAsync(NethraDbContext db, Guid id, CancellationToken ct)
@@ -58,6 +68,8 @@ public static class DeviceEventQueries
             .ThenByDescending(e => e.Id)
             .Take(count)
             .Select(e => new DeviceEventResponse(
-                e.Id, e.DeviceId, e.Device.FriendlyName ?? e.Device.Hostname ?? e.Device.MacAddress, e.Type, e.Detail, e.OccurredAt))
+                e.Id, e.DeviceId,
+                e.Device.FriendlyName ?? e.Device.AdvertisedName ?? e.Device.Hostname ?? e.Device.MacAddress,
+                e.Type, e.Detail, e.OccurredAt))
             .ToListAsync(ct);
 }

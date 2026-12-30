@@ -1,4 +1,5 @@
-import type { DeviceStatus, TrustStatus } from "@/lib/types";
+import type { Device, DeviceStatus, TrustStatus } from "@/lib/types";
+import { effectiveType } from "./device";
 
 export function StatusLabel({ status }: { status: DeviceStatus }) {
   const online = status === "Online";
@@ -18,4 +19,10 @@ const trustStyles = {
 
 export function TrustLabel({ trust }: { trust: TrustStatus }) {
   return <span className={trustStyles[trust]}>{trust}</span>;
+}
+
+export function TypeLabel({ device }: { device: Device }) {
+  const type = effectiveType(device);
+  if (!type) return <span className="text-dim">Not set</span>;
+  return <>{type.label}{type.detected && <span className="text-dim"> (detected)</span>}</>;
 }

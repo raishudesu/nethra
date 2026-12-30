@@ -8,8 +8,8 @@ import { useMemo, useState } from "react";
 import { Empty, QueryView, Time } from "@/components/ui";
 import { ipToNumber } from "@/lib/ip";
 import type { Device } from "@/lib/types";
-import { deviceName, filterDevices, type DeviceFilter } from "./device";
-import { StatusLabel, TrustLabel } from "./labels";
+import { deviceName, effectiveType, filterDevices, type DeviceFilter } from "./device";
+import { StatusLabel, TrustLabel, TypeLabel } from "./labels";
 import { useDevices } from "./queries";
 
 const features = tableFeatures({ rowSortingFeature, sortedRowModel: createSortedRowModel() });
@@ -33,7 +33,8 @@ const columns = helper.columns([
         </Link>
         {device.isGateway && <span className="text-dim"> Gateway</span>}
         <span className="block text-dim md:hidden">Trust: <TrustLabel trust={device.trustStatus} /></span>
-        {device.manufacturer && <span className="block text-dim max-md:hidden lg:hidden">{device.manufacturer}</span>}
+        {effectiveType(device) && <span className="block wrap-anywhere lg:hidden"><TypeLabel device={device} /></span>}
+        {device.manufacturer && <span className="block text-dim wrap-anywhere max-md:hidden lg:hidden">{device.manufacturer}</span>}
       </>
     ),
   }),
@@ -48,11 +49,13 @@ const columns = helper.columns([
   helper.accessor((device) => device.manufacturer ?? undefined, {
     id: "manufacturer", header: "Manufacturer", ...sorting,
     cell: ({ row: { original: device } }) =>
-      device.manufacturer ?? <span className="text-dim">{device.isRandomizedMac ? "Private MAC" : "Not known"}</span>,
+      device.manufacturer
+        ? <span className="wrap-anywhere">{device.manufacturer}</span>
+        : <span className="text-dim">{device.isRandomizedMac ? "Private MAC" : "Not known"}</span>,
   }),
-  helper.accessor((device) => device.deviceType ?? undefined, {
+  helper.accessor((device) => effectiveType(device)?.label, {
     id: "type", header: "Type", ...sorting,
-    cell: ({ row }) => row.original.deviceType ?? <span className="text-dim">Not set</span>,
+    cell: ({ row }) => <span className="wrap-anywhere"><TypeLabel device={row.original} /></span>,
   }),
   helper.accessor("status", { id: "status", header: "Status", ...sorting, cell: ({ row }) => <StatusLabel status={row.original.status} /> }),
   helper.accessor("trustStatus", { id: "trust", header: "Trust", ...sorting, cell: ({ row }) => <TrustLabel trust={row.original.trustStatus} /> }),
@@ -88,7 +91,7 @@ function DeviceTable({ devices }: { devices: Device[] }) {
         <label className="w-full sm:w-72">
           <span className="mb-1 block text-dim">Search</span>
           <input
-            type="search" className="field" placeholder="Name, IP, MAC, manufacturer or type"
+            type="search" className="field" placeholder="Name, IP, MAC, model or type"
             value={filter.text} onChange={(event) => setFilter({ ...filter, text: event.target.value })}
           />
         </label>

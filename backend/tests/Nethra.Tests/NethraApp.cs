@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -39,13 +40,16 @@ public sealed class TestClock : TimeProvider
 }
 
 /// <summary>The real API on a real database. The clock and the monitor run only when a test says so.</summary>
-public sealed class NethraApp(string connectionString, string agentKey = NethraApp.AgentKey) : WebApplicationFactory<Program>
+public sealed class NethraApp(string connectionString, string agentKey = NethraApp.AgentKey, bool serviceInspection = false)
+    : WebApplicationFactory<Program>
 {
     public const string AgentKey = "test-agent-key-0123456789-0123456789";
     public const string Laptop = "B8:27:EB:00:00:01";
     public const string Phone = "DA:A1:19:00:00:02";
 
     private HttpClient? _agent;
+
+    public string ConnectionString => connectionString;
 
     public TestClock Clock { get; } = new();
     public Guid AgentId { get; private set; }
@@ -56,6 +60,8 @@ public sealed class NethraApp(string connectionString, string agentKey = NethraA
     {
         builder.UseSetting("ConnectionStrings:Database", connectionString);
         builder.UseSetting("Nethra:AgentApiKey", agentKey);
+        if (serviceInspection)
+            builder.UseSetting("Nethra:ServiceInspectionEnabled", "true");
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<TimeProvider>(Clock);
@@ -105,6 +111,24 @@ public sealed class NethraApp(string connectionString, string agentKey = NethraA
             {
                 macAddress = d.Mac, ipAddress = d.Ip, hostname = (string?)null, discoverySources = new[] { "Arp" },
             }),
+        });
+
+    /// <summary>Runs one successful scan with the devices exactly as an agent would write them.</summary>
+    public async Task ScanJsonAsync(string devices)
+    {
+        Clock.Advance(60);
+        var scanId = await StartScanAsync();
+        var body = $$"""{ "agentId": "{{AgentId}}", "attempt": 1, "observedAt": "{{Clock.GetUtcNow():O}}", "devices": {{devices}} }""";
+        var response = await Agent.PostAsync(
+            $"/api/v1/agents/jobs/{scanId}/results", new StringContent(body, Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await CompleteAsync(scanId, 1)).StatusCode);
+    }
+
+    public Task<HttpResponseMessage> SubmitServicesAsync(Guid scanId, int attempt, string mac, params int[] ports) =>
+        Agent.PostAsJsonAsync($"/api/v1/agents/jobs/{scanId}/services", new
+        {
+            agentId = AgentId, attempt, observedAt = Clock.GetUtcNow(), macAddress = mac, openTcpPorts = ports,
         });
 
     public Task<HttpResponseMessage> CompleteAsync(Guid scanId, int attempt, bool succeeded = true, string? error = null) =>

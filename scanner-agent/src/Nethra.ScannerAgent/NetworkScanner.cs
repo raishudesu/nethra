@@ -13,6 +13,9 @@ public interface INetworkScanner
     LocalNetwork Detect();
 
     Task<IReadOnlyList<DiscoveredDevice>> ScanAsync(LocalNetwork network, ScanType type, CancellationToken cancellationToken);
+
+    /// <summary>Returns the open TCP ports of one device, or throws when the address is not, or no longer, that device.</summary>
+    Task<IReadOnlyList<int>> InspectAsync(LocalNetwork network, ScanTarget target, CancellationToken cancellationToken);
 }
 
 public sealed class NetworkScanner : INetworkScanner, IDisposable
@@ -62,25 +65,46 @@ public sealed class NetworkScanner : INetworkScanner, IDisposable
             throw new InvalidOperationException("The ARP sweep got no answer, not even from this PC.");
 
         if (type == ScanType.Quick)
-            return Merge(macs, [], new Dictionary<IPAddress, string>());
+            return Merge(macs, [], new Dictionary<IPAddress, string>(), new Dictionary<IPAddress, MdnsDevice>(), new Dictionary<IPAddress, Advertised?>());
 
-        var responders = await PingSweepAsync(hosts, cancellationToken);
+        var pings = PingSweepAsync(hosts, cancellationToken);
+        var names = LookUpHostnamesAsync([.. macs.Keys], cancellationToken);
+        var mdnsAnswers = OptionalAsync("mDNS", MdnsDiscovery.RunAsync(network, MdnsDiscovery.Group, cancellationToken), cancellationToken);
+        var ssdpAnswers = OptionalAsync("SSDP", SsdpDiscovery.RunAsync(network, SsdpDiscovery.Group, cancellationToken), cancellationToken);
+        await Task.WhenAll(pings, names, mdnsAnswers, ssdpAnswers);
+        var (responders, hostnames, mdns, ssdp) = (await pings, await names, await mdnsAnswers, await ssdpAnswers);
+
+        // A sleeping device can miss the sweep and still announce itself, so it gets one more chance to show its MAC address.
+        var missed = mdns.Keys.Union(ssdp.Keys).Where(address => !macs.ContainsKey(address)).Take(ArpThreads).ToArray();
+        foreach (var (address, mac) in await ArpSweepAsync(missed, network.Address, cancellationToken))
+            macs[address] = mac;
+
         foreach (var address in responders.Where(address => !macs.ContainsKey(address)))
             _logger.LogDebug("{Address} answered ping but not ARP, so it is dropped", address);
-        _logger.LogInformation("Ping got {Count} answers after {Elapsed:F1} s", responders.Count, clock.Elapsed.TotalSeconds);
+        _logger.LogInformation("Answers after {Elapsed:F1} s: {Pings} ping, {Hostnames} hostname, {Mdns} mDNS, {Ssdp} SSDP",
+            clock.Elapsed.TotalSeconds, responders.Count, hostnames.Count, mdns.Count, ssdp.Count);
 
-        var hostnames = await LookUpHostnamesAsync(macs.Keys, cancellationToken);
-        _logger.LogInformation("Found {Count} hostnames after {Elapsed:F1} s", hostnames.Count, clock.Elapsed.TotalSeconds);
-
-        return Merge(macs, responders, hostnames);
+        return Merge(macs, responders, hostnames, mdns, ssdp);
     }
 
+    public Task<IReadOnlyList<int>> InspectAsync(LocalNetwork network, ScanTarget target, CancellationToken cancellationToken) =>
+        ServiceInspection.RunAsync(network, target, address => WindowsNetwork.ResolveMac(address, network.Address),
+            (endpoint, token) => ServiceInspection.IsOpenAsync(network.Address, endpoint, token), cancellationToken);
+
     internal static IReadOnlyList<DiscoveredDevice> Merge(
-        IReadOnlyDictionary<IPAddress, string> macs, IReadOnlyCollection<IPAddress> pingResponders, IReadOnlyDictionary<IPAddress, string> hostnames) =>
+        IReadOnlyDictionary<IPAddress, string> macs, IReadOnlyCollection<IPAddress> pingResponders, IReadOnlyDictionary<IPAddress, string> hostnames,
+        IReadOnlyDictionary<IPAddress, MdnsDevice> mdns, IReadOnlyDictionary<IPAddress, Advertised?> ssdp) =>
         [.. macs
             .OrderBy(pair => BitConverter.ToUInt32([.. pair.Key.GetAddressBytes().Reverse()]))
-            .Select(pair => new DiscoveredDevice(pair.Value, pair.Key.ToString(), hostnames.GetValueOrDefault(pair.Key),
-                pingResponders.Contains(pair.Key) ? [DiscoverySource.Arp, DiscoverySource.Icmp] : [DiscoverySource.Arp]))];
+            .Select(pair => new DiscoveredDevice(pair.Value, pair.Key.ToString(),
+                hostnames.GetValueOrDefault(pair.Key) ?? mdns.GetValueOrDefault(pair.Key)?.Hostname,
+                [
+                    DiscoverySource.Arp,
+                    .. pingResponders.Contains(pair.Key) ? [DiscoverySource.Icmp] : Array.Empty<DiscoverySource>(),
+                    .. mdns.ContainsKey(pair.Key) ? [DiscoverySource.Mdns] : Array.Empty<DiscoverySource>(),
+                    .. ssdp.ContainsKey(pair.Key) ? [DiscoverySource.Ssdp] : Array.Empty<DiscoverySource>(),
+                ],
+                Advertised.Combine(mdns.GetValueOrDefault(pair.Key)?.Advertised, ssdp.GetValueOrDefault(pair.Key))))];
 
     internal static string? CleanHostname(string? hostname, IPAddress address)
     {
@@ -91,6 +115,20 @@ public sealed class NetworkScanner : INetworkScanner, IDisposable
     }
 
     private void ForgetGateway(object? sender, EventArgs e) => _known = null;
+
+    /// <summary>Turns a failure into an empty result, because these answers only add detail to a scan.</summary>
+    private async Task<IReadOnlyDictionary<IPAddress, T>> OptionalAsync<T>(string protocol, Task<IReadOnlyDictionary<IPAddress, T>> discovery, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await discovery;
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogWarning("{Protocol} discovery failed and is left out of this scan: {Message}", protocol, ex.Message);
+            return new Dictionary<IPAddress, T>();
+        }
+    }
 
     private static async Task<ConcurrentDictionary<IPAddress, string>> ArpSweepAsync(IPAddress[] hosts, IPAddress source, CancellationToken cancellationToken)
     {

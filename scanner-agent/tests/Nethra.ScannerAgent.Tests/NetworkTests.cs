@@ -61,13 +61,23 @@ public class NetworkTests
         var devices = NetworkScanner.Merge(
             new Dictionary<IPAddress, string> { [far] = "AA:BB:CC:DD:EE:02", [near] = "AA:BB:CC:DD:EE:01" },
             [near, pingOnly],
-            new Dictionary<IPAddress, string> { [near] = "tv" });
+            new Dictionary<IPAddress, string> { [near] = "tv" },
+            new Dictionary<IPAddress, MdnsDevice>
+            {
+                [near] = new("other", null),
+                [far] = new("printer", new Advertised("Office", null, null, ["_ipp._tcp"])),
+                [pingOnly] = new("no-mac", null),
+            },
+            new Dictionary<IPAddress, Advertised?> { [far] = new("Ignored", "LaserJet", "HP", ["urn:schemas-upnp-org:device:Printer:1"]) });
 
         Assert.Equal(["192.168.1.9", "192.168.1.10"], devices.Select(d => d.IpAddress));
-        Assert.Equal([DiscoverySource.Arp, DiscoverySource.Icmp], devices[0].DiscoverySources);
+        Assert.Equal([DiscoverySource.Arp, DiscoverySource.Icmp, DiscoverySource.Mdns], devices[0].DiscoverySources);
         Assert.Equal("tv", devices[0].Hostname);
-        Assert.Equal([DiscoverySource.Arp], devices[1].DiscoverySources);
-        Assert.Null(devices[1].Hostname);
+        Assert.Null(devices[0].Advertised);
+        Assert.Equal([DiscoverySource.Arp, DiscoverySource.Mdns, DiscoverySource.Ssdp], devices[1].DiscoverySources);
+        Assert.Equal("printer", devices[1].Hostname);
+        Assert.Equal(("Office", "LaserJet", "HP"), (devices[1].Advertised!.Name, devices[1].Advertised!.Model, devices[1].Advertised!.Manufacturer));
+        Assert.Equal(["_ipp._tcp", "urn:schemas-upnp-org:device:Printer:1"], devices[1].Advertised!.Services);
     }
 
     [Theory]

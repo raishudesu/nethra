@@ -9,6 +9,9 @@ public class Scan
     public Guid NetworkId { get; init; }
     public ScanType ScanType { get; init; }
     public ScanTrigger Trigger { get; init; }
+
+    /// <summary>The device to inspect. Set only for a services scan.</summary>
+    public Guid? TargetDeviceId { get; init; }
     public ScanStatus Status { get; private set; }
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset? StartedAt { get; private set; }
@@ -28,7 +31,11 @@ public class Scan
 
     public bool IsClaimedBy(Guid agentId, int attempt) => AgentId == agentId && Attempts == attempt;
 
-    public void StoreResults(int deviceCount)
+    /// <summary>The agent clock can be wrong. Keeping the time inside the scan keeps the history in order.</summary>
+    public DateTimeOffset LimitObservedAt(DateTimeOffset observedAt, DateTimeOffset now) =>
+        observedAt > now ? now : observedAt < StartedAt ? StartedAt.Value : observedAt.ToUniversalTime();
+
+    public void StoreResults(int? deviceCount)
     {
         ResultsAttempt = Attempts;
         DeviceCount = deviceCount;
@@ -42,15 +49,22 @@ public class Scan
 
     public void Cancel(DateTimeOffset now) => Finish(ScanStatus.Cancelled, now);
 
-    public void FailAttempt(string error, DateTimeOffset now)
+    /// <summary>Ends the scan without a retry.</summary>
+    public void Fail(string error, DateTimeOffset now)
     {
         Error = error;
+        Finish(ScanStatus.Failed, now);
+    }
+
+    public void FailAttempt(string error, DateTimeOffset now)
+    {
         if (Attempts >= MaxAttempts)
         {
-            Finish(ScanStatus.Failed, now);
+            Fail(error, now);
             return;
         }
 
+        Error = error;
         Status = ScanStatus.Pending;
         StartedAt = null;
         DeviceCount = null;

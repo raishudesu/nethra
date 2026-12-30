@@ -82,13 +82,13 @@ public class NetworkMonitor(
         if (await scans.AnyAsync(s => s.Status == ScanStatus.Pending || s.Status == ScanStatus.Running, ct))
             return;
 
-        // Any scan counts, manual ones too, and a full scan does everything a quick one does.
+        // Any discovery scan counts, manual ones too, and a full scan does everything a quick one does.
         var fullSince = now.AddSeconds(-options.Value.FullScanSeconds);
         var quickSince = now.AddSeconds(-options.Value.QuickScanSeconds);
         ScanType type;
         if (!await scans.AnyAsync(s => s.ScanType == ScanType.Full && s.CreatedAt > fullSince, ct))
             type = ScanType.Full;
-        else if (!await scans.AnyAsync(s => s.CreatedAt > quickSince, ct))
+        else if (!await scans.AnyAsync(s => s.ScanType != ScanType.Services && s.CreatedAt > quickSince, ct))
             type = ScanType.Quick;
         else
             return;

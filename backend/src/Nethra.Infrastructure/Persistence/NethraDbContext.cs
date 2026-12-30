@@ -77,6 +77,7 @@ public class NethraDbContext(DbContextOptions<NethraDbContext> options) : DbCont
             scan.HasIndex(s => s.NetworkId, "IX_Scans_OneActivePerNetwork").IsUnique()
                 .HasFilter("\"Status\" IN ('Pending', 'Running')");
             scan.HasOne<Network>().WithMany().HasForeignKey(s => s.NetworkId);
+            scan.HasOne<Device>().WithMany().HasForeignKey(s => s.TargetDeviceId).OnDelete(DeleteBehavior.Cascade);
         });
 
         // Ids are created in code. Without this, EF takes a child that already has an id for an existing row.

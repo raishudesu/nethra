@@ -15,10 +15,16 @@ public record DiscoveredDevice(
     [RegularExpression(MacAddress.Pattern), Required] string MacAddress,
     string IpAddress,
     List<DiscoverySource> DiscoverySources,
-    [MaxLength(255)] string? Hostname = null);
+    [MaxLength(255)] string? Hostname = null,
+    AdvertisedData? Advertised = null);
+
+public record AdvertisedData(
+    UntrustedText? Name = null, UntrustedText? Model = null, UntrustedText? Manufacturer = null, List<UntrustedText?>? Services = null);
 
 public static class SubmitResults
 {
+    private const int MaxAdvertisedServices = 50;
+
     public static void Map(RouteGroupBuilder agents) =>
         agents.MapPost("/jobs/{scanId:guid}/results", HandleAsync).Produces(StatusCodes.Status204NoContent);
 
@@ -29,12 +35,8 @@ public static class SubmitResults
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         if (await db.LockScanAsync(scanId, ct) is not { } scan)
             return Results.Problem("The scan does not exist.", statusCode: StatusCodes.Status404NotFound);
-        if (!scan.IsClaimedBy(request.AgentId, request.Attempt))
-            return Results.Problem("This is not the current attempt of the scan.", statusCode: StatusCodes.Status409Conflict);
-        if (scan.ResultsAttempt == request.Attempt)
-            return Results.NoContent();
-        if (scan.Status != ScanStatus.Running)
-            return Results.Problem("The scan is not running.", statusCode: StatusCodes.Status409Conflict);
+        if (JobResults.Refuse(scan, isServiceResult: false, request.AgentId, request.Attempt) is { } refusal)
+            return refusal;
 
         var network = await db.Networks.AsNoTracking().SingleAsync(n => n.Id == scan.NetworkId, ct);
         // The JSON reader does not reject null items in a list.
@@ -46,11 +48,7 @@ public static class SubmitResults
             });
         }
 
-        // The agent clock can be wrong. Keeping the time inside the scan keeps the history in order.
-        var now = clock.GetUtcNow();
-        var observedAt = request.ObservedAt.ToUniversalTime();
-        observedAt = observedAt > now ? now : observedAt < scan.StartedAt ? scan.StartedAt.Value : observedAt;
-
+        var observedAt = scan.LimitObservedAt(request.ObservedAt, clock.GetUtcNow());
         var sightings = request.Devices.GroupBy(d => d.MacAddress).ToList();
         var macAddresses = sightings.Select(s => s.Key).ToList();
         var known = await db.Devices.Include(d => d.Addresses)
@@ -73,6 +71,7 @@ public static class SubmitResults
                 sighting.Select(d => d.Hostname).FirstOrDefault(h => !string.IsNullOrWhiteSpace(h)),
                 sighting.SelectMany(d => d.DiscoverySources).Distinct().Order().ToList(),
                 observedAt);
+            StoreAdvertised(device, sighting);
         }
 
         scan.StoreResults(sightings.Count);
@@ -80,5 +79,17 @@ public static class SubmitResults
         await transaction.CommitAsync(ct);
         await hub.NotifyChangedAsync();
         return Results.NoContent();
+    }
+
+    private static void StoreAdvertised(Device device, IEnumerable<DiscoveredDevice> sighting)
+    {
+        // The address the dashboard shows goes first, so two that differ do not take turns naming the device.
+        var advertised = sighting.OrderByDescending(d => d.IpAddress == device.IpAddress).Select(d => d.Advertised).OfType<AdvertisedData>().ToList();
+        device.StoreAdvertised(
+            advertised.Select(a => a.Name?.Value).FirstOrDefault(v => v is not null),
+            advertised.Select(a => a.Model?.Value).FirstOrDefault(v => v is not null),
+            advertised.Select(a => a.Manufacturer?.Value).FirstOrDefault(v => v is not null),
+            advertised.SelectMany(a => a.Services ?? []).Select(s => s?.Value).OfType<string>()
+                .Distinct(StringComparer.OrdinalIgnoreCase).Take(MaxAdvertisedServices).ToList());
     }
 }

@@ -11,6 +11,14 @@ public class Device
     public string? Hostname { get; set; }
     public string? FriendlyName { get; set; }
     public string? DeviceType { get; set; }
+    public string? AdvertisedName { get; private set; }
+    public string? Model { get; private set; }
+    public string? AdvertisedManufacturer { get; private set; }
+
+    /// <summary>The mDNS service types and SSDP device types it announces.</summary>
+    public List<string> AdvertisedServices { get; private set; } = [];
+    public List<int> OpenTcpPorts { get; private set; } = [];
+    public DateTimeOffset? ServicesInspectedAt { get; private set; }
     public DeviceStatus Status { get; private set; }
     public TrustStatus TrustStatus { get; private set; }
     public DateTimeOffset FirstSeenAt { get; init; }
@@ -46,6 +54,22 @@ public class Device
         MissedCycles = 0;
         Hostname = hostname ?? Hostname;
         ObserveAddresses(ipAddresses, at);
+    }
+
+    /// <summary>Stores what the device says about itself. Discovery often misses an answer, so nothing missing erases a stored value.</summary>
+    public void StoreAdvertised(string? name, string? model, string? manufacturer, List<string> services)
+    {
+        AdvertisedName = name ?? AdvertisedName;
+        Model = model ?? Model;
+        AdvertisedManufacturer = manufacturer ?? AdvertisedManufacturer;
+        if (services.Count > 0)
+            AdvertisedServices = services;
+    }
+
+    public void StoreServices(List<int> openTcpPorts, DateTimeOffset at)
+    {
+        OpenTcpPorts = openTcpPorts;
+        ServicesInspectedAt = at;
     }
 
     /// <summary>Counts one completed scan that did not find this device.</summary>

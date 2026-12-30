@@ -4,12 +4,14 @@ public enum DeviceStatus { Online, Offline }
 
 public enum TrustStatus { Unknown, Trusted, Untrusted }
 
-public enum ScanType { Quick, Full }
+public enum DetectedType { Router, Phone, Computer, TV, Speaker, Printer, Camera, Console, Storage, SmartHome }
+
+public enum ScanType { Quick, Full, Services }
 
 public enum ScanStatus { Pending, Running, Completed, Failed, Cancelled }
 
 public enum ScanTrigger { Scheduled, Manual }
 
-public enum DiscoverySource { Arp, Icmp }
+public enum DiscoverySource { Arp, Icmp, Mdns, Ssdp }
 
 public enum DeviceEventType { Discovered, Online, Offline, IpChanged, TrustChanged }

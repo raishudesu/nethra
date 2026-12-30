@@ -70,6 +70,8 @@ GetDevice.Map(api);
 UpdateDevice.Map(api);
 UpdateDeviceTrust.Map(api);
 GetDeviceHistory.Map(api);
+GetDeviceServices.Map(api);
+InspectDevice.Map(api);
 CreateScan.Map(api);
 GetScans.Map(api);
 GetScan.Map(api);
@@ -80,6 +82,7 @@ RegisterAgent.Map(agents);
 Heartbeat.Map(agents);
 ClaimJob.Map(agents);
 SubmitResults.Map(agents);
+SubmitServices.Map(agents);
 CompleteJob.Map(agents);
 
 await using (var scope = app.Services.CreateAsyncScope())
