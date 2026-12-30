@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
+import { useSignOut } from "@/features/auth/queries";
 import { useOverview } from "@/features/overview/queries";
 import { ApiError } from "@/lib/api";
 import { useLive } from "./providers";
-import { Time } from "./ui";
+import { Brand, Time } from "./ui";
 
 const pages = [
   { href: "/overview", label: "Overview" },
@@ -39,7 +40,7 @@ function Notice() {
     return (
       <div className="notice" role="alert">
         <p>
-          <strong>API not reachable.</strong> {error.message}{" "}
+          <strong>API not reachable.</strong>{" "}
           {data ? "This page shows the last data it received." : "Check that the API container is running."} Nethra keeps trying.
         </p>
         <button type="button" className="btn" onClick={() => refetch()}>Try now</button>
@@ -65,18 +66,13 @@ function Notice() {
 
 export function Shell({ children }: { children: ReactNode }) {
   const live = useLive();
+  const signOut = useSignOut();
   return (
     <>
       <a href="#main" className="btn sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-10">Skip to content</a>
       <header className="border-b border-line bg-panel">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 px-4">
-          <span className="flex items-center gap-2 py-3 text-base font-semibold">
-            <svg viewBox="0 0 16 16" className="size-5 text-accent" aria-hidden="true">
-              <path d="M1 8 8 2l7 6-7 6z" fill="none" stroke="currentColor" strokeWidth="1.5" />
-              <rect x="6" y="6" width="4" height="4" fill="currentColor" />
-            </svg>
-            Nethra
-          </span>
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 px-4 sm:gap-x-6">
+          <Brand />
           <nav aria-label="Main" className="order-last -mx-2.5 flex w-full sm:order-none sm:mx-0 sm:w-auto">
             <Suspense fallback={<NavLinks path="" />}>
               <CurrentNavLinks />
@@ -85,9 +81,16 @@ export function Shell({ children }: { children: ReactNode }) {
           <span role="status" className="ml-auto text-sm text-dim" title={live ? undefined : "The page refreshes every 30 seconds until live updates return."}>
             {live ? "Live updates on" : "Live updates off"}
           </span>
+          <button type="button" className="btn" disabled={signOut.isPending} onClick={() => signOut.mutate()}>Sign out</button>
         </div>
       </header>
       <main id="main" tabIndex={-1} className="mx-auto max-w-7xl px-4 py-5 outline-none">
+        {signOut.error && (
+          <div className="notice" role="alert">
+            <p><strong>Sign-out failed.</strong> You are still signed in. {signOut.error.message}</p>
+            <button type="button" className="btn" onClick={() => signOut.reset()}>Dismiss</button>
+          </div>
+        )}
         <Notice />
         {children}
       </main>

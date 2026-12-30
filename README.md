@@ -7,18 +7,19 @@ Finds the devices on your home network and keeps track of them: IP address, MAC 
 | `backend/` | ASP.NET Core API with PostgreSQL |
 | `frontend/` | Next.js dashboard |
 | `scanner-agent/` | Windows program that scans the network. It runs outside Docker because containers cannot see the Wi-Fi network directly. |
+| `deployment/` | Proxy settings, and scripts for the Windows service, the firewall and backups |
 | `docs/` | The original plan and the [API contracts](docs/api-contracts.md) |
 
 ## Requirements
 
-Windows, Docker Desktop and the .NET 10 SDK. Nmap, Npcap and administrator rights are not needed.
+Windows, Docker Desktop and the .NET 10 SDK. Nmap and Npcap are not needed. Only the Windows service and the firewall rule need administrator rights.
 
 The commands below use the SDK in `%USERPROFILE%\.dotnet`. If `dotnet --list-sdks` shows a 10.0 SDK, plain `dotnet` works too.
 
 ## Set up
 
-1. Copy `.env.example` to `.env` and replace both `CHANGE_ME` values with long random values.
-2. Create `scanner-agent/src/Nethra.ScannerAgent/appsettings.Local.json` with the same agent key:
+1. Copy `.env.example` to `.env` and replace every `CHANGE_ME`. Use long random values for the database password and the agent key. `ADMIN_PASSWORD` is what you type to sign in; it needs at least 12 characters.
+2. Only if you run the agent in a console window instead of as a service, create `scanner-agent/src/Nethra.ScannerAgent/appsettings.Local.json` with the same agent key:
 
    ```json
    { "Nethra": { "AgentApiKey": "the AGENT_API_KEY value from .env" } }
@@ -28,14 +29,33 @@ Git ignores both files.
 
 ## Run
 
-Run these in PowerShell from the repository root:
+Run the commands in PowerShell from the repository root.
 
 ```powershell
 docker compose up -d --build
-& "$env:USERPROFILE\.dotnet\dotnet.exe" run -c Release --project scanner-agent/src/Nethra.ScannerAgent
 ```
 
-Open http://localhost:3000. Keep the agent running: without it there are no new scans.
+Then start the scanner agent. Without it there are no new scans. Choose one way:
+
+- **As a Windows service**, which also runs when nobody is signed in and restarts after a failure. Open PowerShell as administrator:
+
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File deployment\windows-agent\install.ps1
+  ```
+
+- **In a console window**, which must stay open:
+
+  ```powershell
+  & "$env:USERPROFILE\.dotnet\dotnet.exe" run -c Release --project scanner-agent/src/Nethra.ScannerAgent
+  ```
+
+Only one agent can run at a time. A second one stops with a message.
+
+| Address | Use |
+| --- | --- |
+| http://localhost:3000 | Dashboard on this PC |
+| `https://<LAN_HOST>:3443` | Dashboard for other devices, see below |
+| http://localhost:5080 | API for the scanner agent, on this PC only |
 
 To scan once and print the result, without Docker or a key:
 
@@ -43,7 +63,68 @@ To scan once and print the result, without Docker or a key:
 & "$env:USERPROFILE\.dotnet\dotnet.exe" run -c Release --project scanner-agent/src/Nethra.ScannerAgent -- --scan-once
 ```
 
-To stop, press Ctrl+C in the agent window and run `docker compose down`. The device data stays in a Docker volume.
+To stop, run `docker compose down`, and press Ctrl+C in the agent window if you use one. The device data stays in a Docker volume. Do not add `-v`: that deletes the data and the certificate authority.
+
+### About the service
+
+It is called "Nethra Scanner Agent", is installed in `C:\Program Files\Nethra` and runs under its own account with few rights. The installer reads the agent key from `.env` and stores it in a file that only administrators, Windows and the service can read.
+
+- Upgrade, or use a changed agent key: run `install.ps1` again.
+- Remove: run `deployment\windows-agent\uninstall.ps1` as administrator.
+- Problems: Event Viewer, Windows Logs, Application, source `Nethra.ScannerAgent`. Only warnings and errors are recorded there, not every scan.
+
+## Use it from a phone
+
+1. Find the IPv4 address of this PC with `ipconfig`, for example `192.168.1.10`. Reserve it in the router, or it can change.
+2. In `.env`, set `LAN_HOST=192.168.1.10` and `LAN_BIND=0.0.0.0`, then run `docker compose up -d`.
+3. If this is your home network, set it to Private in the Windows network settings. Then run as administrator:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File deployment\scripts\firewall.ps1
+   ```
+
+   It lets devices of the local subnet reach TCP port 3443 on Private networks. Add `-Remove` to undo it.
+4. On the phone, open `https://192.168.1.10:3443`.
+
+**The risk of `LAN_BIND=0.0.0.0`:** port 3443 is then open on every network this PC joins. In a cafe or hotel, strangers may be able to open the sign-in page and try passwords. Before you take the PC to such a network, set `LAN_BIND=127.0.0.1` and run `docker compose up -d`.
+
+**The certificate warning:** Nethra makes its own certificates, which a phone does not know. The connection is encrypted, but until you trust the certificate the phone cannot tell this PC from an impostor. To get rid of the warning, copy the root certificate and install it on the phone as a trusted CA certificate (on an iPhone, also switch it on under Certificate Trust Settings):
+
+```powershell
+docker cp nethra-proxy:/data/caddy/pki/authorities/local/root.crt nethra-root.crt
+```
+
+Install it only on your own devices. Whoever can read the Docker volumes of this PC could use its private key to impersonate any website to those devices.
+
+**Docker Desktop and the firewall:** Docker Desktop can have its own rules for `com.docker.backend.exe`, the program that opens the published ports. On the PC where this was checked, they allowed every TCP port from every address on Public networks. Windows adds allow rules together, so the Nethra rule cannot make that narrower. On a Public network, port 3443 is therefore probably reachable even without the Nethra rule. This was read from the rules, not tried from a second device. To see your own rules:
+
+```powershell
+Get-NetFirewallRule -DisplayName '*docker*' | Format-Table DisplayName, Enabled, Direction, Action, Profile
+```
+
+## Backups
+
+```powershell
+powershell -ExecutionPolicy Bypass -File deployment\scripts\backup.ps1            # once, now
+powershell -ExecutionPolicy Bypass -File deployment\scripts\backup.ps1 -Schedule  # every day at 13:00
+```
+
+Backups go to `%LOCALAPPDATA%\Nethra\backups`; `-Folder` chooses another place. The newest 14 are kept. The daily task runs while you are signed in and Docker is running, and catches up on a missed run. To remove it, run `Unregister-ScheduledTask 'Nethra backup'`. The backups are on the same disk as Nethra, so copy one elsewhere now and then. They hold the device data only, not `.env` or the certificates.
+
+To go back to a backup:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File deployment\scripts\restore.ps1 -File "$env:LOCALAPPDATA\Nethra\backups\nethra-20260101-130000.dump"
+```
+
+It asks first, stops the API, saves the current state as one more backup, restores, and starts the API again. If the restore fails, the data stays as it was.
+
+## Upgrade from a version without sign-in
+
+1. Make a backup with `backup.ps1`.
+2. In `.env`, add `ADMIN_PASSWORD`, `LAN_HOST=localhost` and `LAN_BIND=127.0.0.1`. Delete `NEXT_PUBLIC_API_URL` and `FRONTEND_ORIGIN`.
+3. Run `docker compose up -d --build`.
+4. Stop the old agent window with Ctrl+C, then start the agent in one of the two ways above.
 
 ## Port inspection
 
@@ -60,7 +141,9 @@ cd ../frontend; pnpm install; pnpm test; pnpm lint; pnpm typecheck
 
 ## Limits
 
-- There is no login yet, so the dashboard and the API are reachable from this PC only. Do not publish the ports to the network before a login exists.
+- There is one administrator password and no separate users. After 10 wrong passwords in a minute, everyone must wait, because the API cannot tell the devices apart.
+- Nethra is made for a home network. Do not forward its ports from the internet.
+- Docker Desktop starts when you sign in to Windows. Before that the service runs, but it has no API to report to.
 - Phones and laptops often use a private (randomized) MAC address. Those have no manufacturer, and a device that changes its MAC address appears as a new device.
 - A sleeping device can miss a scan. It is shown as offline after 3 missed scans in a row.
 - Names and models are only known for devices that announce them over mDNS or SSDP. Any device can announce a false name.

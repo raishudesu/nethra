@@ -4,14 +4,20 @@ namespace Nethra.Api;
 
 public class NethraOptions
 {
+    public const int MaxPasswordLength = 200;
+
     [Required, MinLength(32)]
     public string AgentApiKey { get; set; } = "";
 
-    [Required, Url]
-    public string FrontendOrigin { get; set; } = "";
+    [Required, MinLength(12), MaxLength(MaxPasswordLength)]
+    public string AdminPassword { get; set; } = "";
 
-    // A browser treats localhost and 127.0.0.1 as different origins, but both are the same dashboard.
-    public string[] FrontendOrigins => [FrontendOrigin, FrontendOrigin.Replace("://localhost", "://127.0.0.1")];
+    /// <summary>A host name or IPv4 address without a port. Empty when the dashboard is used only on this PC.</summary>
+    [RegularExpression("[A-Za-z0-9._-]+")]
+    public string? LanHost { get; set; }
+
+    /// <summary>The directory of the keys that encrypt the session cookie. Empty means the default of the platform.</summary>
+    public string? DataProtectionPath { get; set; }
 
     [Range(10, 86400)]
     public int QuickScanSeconds { get; set; }

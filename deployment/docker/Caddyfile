@@ -1,0 +1,46 @@
+{
+	admin off
+	persist_config off
+	skip_install_trust
+	# Port 80 is not published, and Caddy must not redirect the plain http address of this PC.
+	auto_https disable_redirects
+	# Browsers send no server name when the address is an IP address.
+	default_sni {$LAN_HOST}
+	# No HTTP/3, because Docker publishes only the TCP port.
+	servers {
+		protocols h1 h2
+	}
+}
+
+(nethra) {
+	# The scanner agent uses port 5080 on this PC, so nothing on the network needs these.
+	@agents path /api/v1/agents /api/v1/agents/*
+	handle @agents {
+		respond 404
+	}
+
+	# Caddy passes the Host header on unchanged and replaces any X-Forwarded-* header of the client.
+	@api path /api/* /hubs/*
+	handle @api {
+		reverse_proxy api:8080
+	}
+
+	handle {
+		reverse_proxy frontend:3000
+	}
+}
+
+http://localhost:3000, http://127.0.0.1:3000 {
+	import nethra
+}
+
+# No Strict-Transport-Security header: browsers ignore it for IP addresses, and for a name
+# it would cover every port, which would break http://localhost:3000.
+https://{$LAN_HOST}:3443 {
+	tls internal
+	import nethra
+}
+
+http://:3000, https://:3443 {
+	respond "Nethra does not answer to this address. Use http://localhost:3000 on this PC, or https://{$LAN_HOST}:3443." 421
+}

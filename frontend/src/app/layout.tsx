@@ -1,6 +1,4 @@
 import type { Metadata } from "next";
-import { Providers } from "@/components/providers";
-import { Shell } from "@/components/shell";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -11,11 +9,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en">
-      <body>
-        <Providers>
-          <Shell>{children}</Shell>
-        </Providers>
-      </body>
+      <body>{children}</body>
     </html>
   );
 }

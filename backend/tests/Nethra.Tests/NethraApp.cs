@@ -3,7 +3,9 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -32,7 +34,8 @@ public sealed class PostgresFixture : IAsyncLifetime
 public sealed class TestClock : TimeProvider
 {
     // Whole seconds, because PostgreSQL stores microseconds and .NET counts finer than that.
-    private DateTimeOffset _now = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+    // Starts now, because the cookie container and SignalR compare the session expiry with the real time.
+    private DateTimeOffset _now = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
 
     public override DateTimeOffset GetUtcNow() => _now;
 
@@ -44,6 +47,7 @@ public sealed class NethraApp(string connectionString, string agentKey = NethraA
     : WebApplicationFactory<Program>
 {
     public const string AgentKey = "test-agent-key-0123456789-0123456789";
+    public const string AdminPassword = "correct horse battery";
     public const string Laptop = "B8:27:EB:00:00:01";
     public const string Phone = "DA:A1:19:00:00:02";
 
@@ -53,13 +57,20 @@ public sealed class NethraApp(string connectionString, string agentKey = NethraA
 
     public TestClock Clock { get; } = new();
     public Guid AgentId { get; private set; }
-    public HttpClient Web => field ??= CreateClient();
+    public Dictionary<string, string> Settings { get; } = [];
+
+    /// <summary>Signed in. CreateClient gives a client that is not.</summary>
+    public HttpClient Web => field ??= CreateWebClient();
     public HttpClient Agent => _agent ??= CreateAgentClient();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("ConnectionStrings:Database", connectionString);
         builder.UseSetting("Nethra:AgentApiKey", agentKey);
+        builder.UseSetting("Nethra:AdminPassword", AdminPassword);
+        builder.UseSetting("Nethra:DataProtectionPath", Path.Combine(AppContext.BaseDirectory, "test-keys"));
+        foreach (var (name, value) in Settings)
+            builder.UseSetting(name, value);
         if (serviceInspection)
             builder.UseSetting("Nethra:ServiceInspectionEnabled", "true");
         builder.ConfigureTestServices(services =>
@@ -68,6 +79,36 @@ public sealed class NethraApp(string connectionString, string agentKey = NethraA
             services.Remove(services.Single(s => s.ServiceType == typeof(IHostedService) && s.ImplementationFactory is not null
                 && s.ImplementationFactory.Method.ReturnType == typeof(NetworkMonitor)));
         });
+    }
+
+    public static Task<HttpResponseMessage> LoginAsync(HttpClient client, string password = AdminPassword) =>
+        client.PostAsJsonAsync("/api/v1/auth/login", new { password });
+
+    /// <summary>Signs in and returns the session as a Cookie header.</summary>
+    public async Task<string> GetCookieAsync()
+    {
+        using var client = CreateClient();
+        var response = await LoginAsync(client);
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        return response.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
+    }
+
+    /// <summary>Connects a dashboard to the hub. The semaphore counts the "changed" messages.</summary>
+    public async Task<(HubConnection Connection, SemaphoreSlim Changes)> ConnectHubAsync()
+    {
+        var cookie = await GetCookieAsync();
+        var connection = new HubConnectionBuilder()
+            .WithUrl("http://localhost/hubs/network", options =>
+            {
+                options.Headers["Cookie"] = cookie;
+                options.Transports = HttpTransportType.LongPolling;
+                options.HttpMessageHandlerFactory = _ => Server.CreateHandler();
+            })
+            .Build();
+        var changes = new SemaphoreSlim(0);
+        connection.On("changed", () => { changes.Release(); });
+        await connection.StartAsync(TestContext.Current.CancellationToken);
+        return (connection, changes);
     }
 
     public Task RunMonitorAsync() =>
@@ -159,6 +200,13 @@ public sealed class NethraApp(string connectionString, string agentKey = NethraA
 
     public static async Task<JsonNode> ReadAsync(HttpResponseMessage response) =>
         (await response.Content.ReadFromJsonAsync<JsonNode>())!;
+
+    private HttpClient CreateWebClient()
+    {
+        var client = CreateClient();
+        Assert.Equal(HttpStatusCode.NoContent, Task.Run(() => LoginAsync(client)).GetAwaiter().GetResult().StatusCode);
+        return client;
+    }
 
     private HttpClient CreateAgentClient()
     {

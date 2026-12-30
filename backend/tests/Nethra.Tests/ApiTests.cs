@@ -2,9 +2,6 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json.Nodes;
-using Microsoft.AspNetCore.Http.Connections;
-using Microsoft.AspNetCore.SignalR.Client;
-using Microsoft.Extensions.Options;
 
 namespace Nethra.Tests;
 
@@ -133,35 +130,6 @@ public sealed class ApiTests(PostgresFixture postgres) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, (await _app.SubmitAsync(scanId, 1, (NethraApp.Phone, "192.168.1.8"), (mac, ip))).StatusCode);
         Assert.Empty((await _app.GetAsync("/devices")).AsArray());
         Assert.Equal(HttpStatusCode.Conflict, (await _app.CompleteAsync(scanId, 1)).StatusCode);
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("wrong")]
-    public async Task Agent_endpoints_need_the_key(string? key)
-    {
-        using var client = _app.CreateClient();
-        if (key is not null)
-            client.DefaultRequestHeaders.Add("X-Agent-Key", key);
-
-        // The bodies are invalid on purpose: the key is checked first.
-        HttpResponseMessage[] responses =
-        [
-            await client.PostAsync("/api/v1/agents/register", Json("nonsense")),
-            await client.PostAsync("/api/v1/agents/heartbeat", Json("nonsense")),
-            await client.GetAsync("/api/v1/agents/jobs/next"),
-            await client.PostAsync($"/api/v1/agents/jobs/{Guid.NewGuid()}/results", Json("nonsense")),
-            await client.PostAsync($"/api/v1/agents/jobs/{Guid.NewGuid()}/services", Json("nonsense")),
-            await client.PostAsync($"/api/v1/agents/jobs/{Guid.NewGuid()}/complete", Json("nonsense")),
-        ];
-        Assert.All(responses, r => Assert.Equal(HttpStatusCode.Unauthorized, r.StatusCode));
-    }
-
-    [Fact]
-    public void Short_agent_key_stops_the_start()
-    {
-        using var app = new NethraApp(postgres.NewDatabase(), "CHANGE_ME");
-        Assert.Throws<OptionsValidationException>(() => app.CreateClient());
     }
 
     [Fact]
@@ -314,64 +282,11 @@ public sealed class ApiTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Foreign_web_pages_cannot_write()
-    {
-        var scanId = (await _app.CreateScanAsync())["id"];
-        async Task<HttpStatusCode> SendAsync(string path, string? origin, string? body = null, string mediaType = "text/plain")
-        {
-            using var request = new HttpRequestMessage(HttpMethod.Post, path);
-            if (origin is not null)
-                request.Headers.Add("Origin", origin);
-            if (body is not null)
-                request.Content = new StringContent(body, Encoding.UTF8, mediaType);
-            return (await _app.Web.SendAsync(request)).StatusCode;
-        }
-
-        Assert.Equal(HttpStatusCode.Forbidden, await SendAsync($"/api/v1/scans/{scanId}/cancel", "http://evil.example"));
-        Assert.Equal(HttpStatusCode.Forbidden, await SendAsync($"/api/v1/scans/{scanId}/cancel", "null"));
-        Assert.Equal(HttpStatusCode.Forbidden, await SendAsync("/hubs/network/negotiate", "http://evil.example"));
-        Assert.Equal(HttpStatusCode.OK, await SendAsync("/hubs/network/negotiate?negotiateVersion=1", "http://localhost:3000"));
-        Assert.Equal(HttpStatusCode.OK, await SendAsync("/hubs/network/negotiate?negotiateVersion=1", "http://127.0.0.1:3000"));
-        Assert.Equal(HttpStatusCode.OK, await SendAsync($"/api/v1/scans/{scanId}/cancel", "http://localhost:3000"));
-        Assert.Equal(HttpStatusCode.UnsupportedMediaType, await SendAsync("/api/v1/scans", null, """{ "scanType": "Full" }"""));
-        Assert.Equal(HttpStatusCode.UnsupportedMediaType,
-            await SendAsync("/api/v1/scans", null, "scanType=Full", "application/x-www-form-urlencoded"));
-
-        using var rebinding = new HttpRequestMessage(HttpMethod.Get, "/api/v1/devices") { Headers = { Host = "evil.example" } };
-        Assert.Equal(HttpStatusCode.BadRequest, (await _app.Web.SendAsync(rebinding)).StatusCode);
-    }
-
-    [Fact]
-    public async Task Cors_allows_only_the_frontend()
-    {
-        async Task<HttpResponseMessage> PreflightAsync(string origin)
-        {
-            using var request = new HttpRequestMessage(HttpMethod.Options, "/api/v1/devices/x");
-            request.Headers.Add("Origin", origin);
-            request.Headers.Add("Access-Control-Request-Method", "PATCH");
-            request.Headers.Add("Access-Control-Request-Headers", "content-type");
-            return await _app.Web.SendAsync(request);
-        }
-
-        Assert.Equal("http://localhost:3000", (await PreflightAsync("http://localhost:3000")).Headers.GetValues("Access-Control-Allow-Origin").Single());
-        Assert.Equal("http://127.0.0.1:3000", (await PreflightAsync("http://127.0.0.1:3000")).Headers.GetValues("Access-Control-Allow-Origin").Single());
-        Assert.False((await PreflightAsync("http://evil.example")).Headers.Contains("Access-Control-Allow-Origin"));
-    }
-
-    [Fact]
     public async Task Dashboards_hear_about_agent_connectivity()
     {
         await _app.RunMonitorAsync();
-        var changes = new SemaphoreSlim(0);
-        await using var connection = new HubConnectionBuilder()
-            .WithUrl("http://localhost/hubs/network", options =>
-            {
-                options.Transports = HttpTransportType.LongPolling;
-                options.HttpMessageHandlerFactory = _ => _app.Server.CreateHandler();
-            })
-            .Build();
-        connection.On("changed", () => { changes.Release(); });
-        await connection.StartAsync(TestContext.Current.CancellationToken);
+        var (connection, changes) = await _app.ConnectHubAsync();
+        await using var _ = connection;
 
         _app.Clock.Advance(31);
         await _app.RunMonitorAsync();

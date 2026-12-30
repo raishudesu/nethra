@@ -6,6 +6,18 @@ import { ApiError } from "@/lib/api";
 import { formatDateTime, formatRelative } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
 
+export function Brand() {
+  return (
+    <span className="flex items-center gap-2 py-3 text-base font-semibold">
+      <svg viewBox="0 0 16 16" className="size-5 text-accent" aria-hidden="true">
+        <path d="M1 8 8 2l7 6-7 6z" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        <rect x="6" y="6" width="4" height="4" fill="currentColor" />
+      </svg>
+      Nethra
+    </span>
+  );
+}
+
 export function Panel({ title, aside, children, className = "" }: { title: string; aside?: ReactNode; children: ReactNode; className?: string }) {
   const id = useId();
   return (
