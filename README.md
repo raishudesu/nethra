@@ -1,3 +1,5 @@
+<img src="frontend/src/app/icon.svg" alt="Nethra logo" width="96" height="96">
+
 # Nethra
 
 Finds the devices on your home network and keeps track of them: IP address, MAC address, manufacturer, hostname, model, likely device type, online state and history.
