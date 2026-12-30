@@ -5,7 +5,10 @@ import {
 } from "@tanstack/react-table";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { Empty, QueryView, Time } from "@/components/ui";
+import { Empty, ErrorText, QueryView, Time } from "@/components/ui";
+import { useOverview } from "@/features/overview/queries";
+import { useStartScan } from "@/features/scans/queries";
+import { ApiError } from "@/lib/api";
 import { ipToNumber } from "@/lib/ip";
 import type { Device } from "@/lib/types";
 import { deviceName, effectiveType, filterDevices, type DeviceFilter } from "./device";
@@ -156,11 +159,41 @@ function DeviceTable({ devices }: { devices: Device[] }) {
   );
 }
 
+function DevicesHeader({ devices }: { devices: ReturnType<typeof useDevices> }) {
+  const overview = useOverview();
+  const start = useStartScan();
+  const activeScan = overview.data?.activeScan;
+  // Until the overview is newer than the click, it cannot show the new scan yet.
+  const scanning = start.isPending || (start.isSuccess && (activeScan?.id === start.data.id || overview.dataUpdatedAt < start.submittedAt));
+
+  const refresh = () => {
+    start.reset();
+    if (overview.data?.agent?.connected && !activeScan) start.mutate("Quick");
+    else {
+      void devices.refetch();
+      void overview.refetch();
+    }
+  };
+
+  return (
+    <div className="mb-4">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h1 className="mr-auto text-xl font-semibold">Devices</h1>
+        {devices.data && <span className="text-sm text-dim">List loaded <Time iso={new Date(devices.dataUpdatedAt).toISOString()} /></span>}
+        <button type="button" className="btn" disabled={scanning} onClick={refresh}>Refresh</button>
+      </div>
+      <p role="status" className="text-sm text-dim">{scanning && "Scanning the network. New results appear here."}</p>
+      {/* A 409 means that another scan just started, and that one updates the list too. */}
+      <ErrorText error={start.error instanceof ApiError && start.error.status === 409 ? null : start.error} />
+    </div>
+  );
+}
+
 export function DevicesScreen() {
   const devices = useDevices();
   return (
     <>
-      <h1 className="mb-4 text-xl font-semibold">Devices</h1>
+      <DevicesHeader devices={devices} />
       <section aria-label="Device list" className="panel">
         <QueryView query={devices}>
           {(list) => list.length === 0 ? (
