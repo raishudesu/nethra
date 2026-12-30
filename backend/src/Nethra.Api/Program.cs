@@ -1,8 +1,15 @@
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HostFiltering;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Nethra.Api;
 using Nethra.Api.Features.Agents;
+using Nethra.Api.Features.Auth;
 using Nethra.Api.Features.Devices;
 using Nethra.Api.Features.Monitoring;
 using Nethra.Api.Features.Overview;
@@ -21,8 +28,35 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<NetworkMonitor>();
 builder.Services.AddHostedService(services => services.GetRequiredService<NetworkMonitor>());
 
+builder.Services.AddSingleton<AdminPassword>();
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(SessionCookie.Configure)
+    .AddScheme<AuthenticationSchemeOptions, AgentKeyHandler>(AgentKeyHandler.Name, null);
+// The fallback covers every endpoint that says nothing about authorization, so a new one is closed by default.
+builder.Services.AddAuthorizationBuilder()
+    .SetFallbackPolicy(new AuthorizationPolicyBuilder(CookieAuthenticationDefaults.AuthenticationScheme).RequireAuthenticatedUser().Build())
+    .AddPolicy(AgentKeyHandler.Name, policy => policy.AddAuthenticationSchemes(AgentKeyHandler.Name).RequireAuthenticatedUser());
+var dataProtection = builder.Services.AddDataProtection().SetApplicationName("Nethra");
+if (builder.Configuration["Nethra:DataProtectionPath"] is { Length: > 0 } keyPath)
+    dataProtection.PersistKeysToFileSystem(new DirectoryInfo(keyPath));
+
+builder.Services.AddOptions<HostFilteringOptions>().Configure<IOptions<NethraOptions>>((options, settings) =>
+{
+    options.AllowedHosts = ["localhost", "127.0.0.1"];
+    if (settings.Value.LanHost is { Length: > 0 } lanHost)
+        options.AllowedHosts.Add(lanHost);
+    options.AllowEmptyHosts = false;
+});
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedProto;
+    // Accepted from any sender, because the address of the proxy container changes. This is safe: only this PC and the
+    // other containers reach the API directly, a web page cannot add the header, and it opens nothing by itself.
+    options.KnownProxies.Clear();
+    options.KnownIPNetworks.Clear();
+});
+
 builder.Services.AddSignalR();
-builder.Services.AddCors();
 builder.Services.AddOpenApi();
 builder.Services.AddValidation();
 builder.Services.AddProblemDetails();
@@ -38,18 +72,16 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 
 var app = builder.Build();
 
-// Reading the options validates them, so a bad agent key stops the start before anything else runs.
-var settings = app.Services.GetRequiredService<IOptions<NethraOptions>>().Value;
+// Reading the options validates them, so a bad secret stops the start before anything else runs.
+_ = app.Services.GetRequiredService<IOptions<NethraOptions>>().Value;
 
+app.UseForwardedHeaders();
+app.UseSecurityHeaders();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
-app.UseCors(policy => policy
-    .WithOrigins(settings.FrontendOrigins)
-    .WithMethods("GET", "POST", "PUT", "PATCH")
-    .WithHeaders("Content-Type", "X-Requested-With", "X-SignalR-User-Agent")
-    .AllowCredentials());
-app.UseOriginCheck(settings.FrontendOrigins);
-app.UseAgentKeyCheck(settings.AgentApiKey);
+app.UseOriginCheck();
+app.UseAuthentication();
+app.UseAuthorization();
 
 if (app.Environment.IsDevelopment())
 {
@@ -57,13 +89,17 @@ if (app.Environment.IsDevelopment())
     app.MapScalarApiReference();
 }
 
-app.MapHub<NetworkHub>("/hubs/network");
+app.MapHub<NetworkHub>("/hubs/network", options => options.CloseOnAuthenticationExpiration = true);
 app.MapGet("/health", async (NethraDbContext db, CancellationToken ct) =>
     await db.Database.CanConnectAsync(ct)
         ? Results.Ok(new { status = "Healthy" })
-        : Results.Problem("The database is not reachable.", statusCode: StatusCodes.Status503ServiceUnavailable));
+        : Results.Problem("The database is not reachable.", statusCode: StatusCodes.Status503ServiceUnavailable))
+    .AllowAnonymous();
 
 var api = app.MapGroup("/api/v1");
+Login.Map(api);
+Logout.Map(api);
+GetSession.Map(api);
 GetOverview.Map(api);
 GetDevices.Map(api);
 GetDevice.Map(api);
@@ -77,7 +113,7 @@ GetScans.Map(api);
 GetScan.Map(api);
 CancelScan.Map(api);
 
-var agents = api.MapGroup("/agents").RequireAgentKey();
+var agents = api.MapGroup("/agents").RequireAuthorization(AgentKeyHandler.Name);
 RegisterAgent.Map(agents);
 Heartbeat.Map(agents);
 ClaimJob.Map(agents);

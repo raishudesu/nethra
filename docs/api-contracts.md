@@ -2,16 +2,24 @@
 
 The shared contract between `backend/`, `scanner-agent/` and `frontend/`. If code and this file disagree, one of them is a bug.
 
-- Base URL: `http://localhost:5080/api/v1`
+- Base URL: `/api/v1`
 - JSON, camelCase. Enums are PascalCase strings. Timestamps are ISO 8601 UTC. IDs are GUIDs.
-- Errors use RFC 9457 problem details (`application/problem+json`): 400 validation, 401 bad agent key, 404 not found, 409 conflict.
+- Errors use RFC 9457 problem details (`application/problem+json`): 400 validation, 401 no session or bad agent key, 403 foreign origin, 404 not found, 409 conflict.
 - MAC addresses are upper case and colon separated: `AA:BB:CC:DD:EE:FF`.
 
 ## Scope and trust boundaries
 
-This version covers discover, identify and monitor (milestones 1 to 5 of `initial-plan.md`).
+This version covers discover, identify and monitor (milestones 1 to 5 and 7 of `initial-plan.md`).
 
-There is no dashboard login yet (milestone 7). Until there is, Docker publishes the API and the frontend on `127.0.0.1` only, the API accepts only the hosts `localhost` and `127.0.0.1`, and CORS allows only the configured frontend origin (for `localhost`, also the same origin written as `127.0.0.1`).
+Browsers reach everything through one origin. A Caddy proxy sends `/api/*` and `/hubs/*` to the API and the rest to the frontend, so the dashboard uses relative URLs and there is no CORS policy at all.
+
+| Address | Use |
+| --- | --- |
+| `http://localhost:3000`, `http://127.0.0.1:3000` | Dashboard on this PC, through Caddy. Always bound to loopback. |
+| `https://<LAN_HOST>:3443` | Dashboard on the home network, through Caddy with its own certificate authority. Bound to loopback unless `LAN_BIND` is changed. |
+| `http://localhost:5080` | The API itself, for the scanner agent. Always bound to loopback. |
+
+The API accepts only the hosts `localhost`, `127.0.0.1` and `LAN_HOST`. Unsafe methods and the hub reject an `Origin` header that is not the origin of the request itself (403). The API takes the original scheme from Caddy's `X-Forwarded-Proto`.
 
 Agent endpoints (`/agents/*`) require the header `X-Agent-Key`, equal to `AGENT_API_KEY`. The comparison is constant time. The API refuses to start if the key is missing or shorter than 32 characters.
 
@@ -27,6 +35,20 @@ Agent endpoints (`/agents/*`) require the header `X-Agent-Key`, equal to `AGENT_
 | ScanTrigger | `Scheduled`, `Manual` |
 | DiscoverySource | `Arp`, `Icmp`, `Mdns`, `Ssdp` |
 | DeviceEventType | `Discovered`, `Online`, `Offline`, `IpChanged`, `TrustChanged` |
+
+## Sign-in
+
+There is one administrator and no user name. The password is `ADMIN_PASSWORD`; the API refuses to start if it is missing or shorter than 12 characters. To change it, change the setting and restart, which also ends every session.
+
+| Method | Path | Body | Returns |
+| --- | --- | --- | --- |
+| POST | `/auth/login` | `{ "password": "..." }` | 204 and the session cookie; 401 if wrong; 429 with `Retry-After` after too many attempts |
+| POST | `/auth/logout` | | 204, also without a session |
+| GET | `/auth/session` | | 204 with a session, else 401 |
+
+The cookie is `HttpOnly`, `SameSite=Strict`, `Secure` on HTTPS, and lasts 7 days from the last use. It survives an API restart. Every dashboard endpoint and the SignalR hub require it and answer 401 without it, never a redirect. Only `/auth/login`, `/auth/logout`, `/health` and the agent endpoints work without it. The agent key does not open dashboard endpoints, and the cookie does not open agent endpoints.
+
+At most 10 failed attempts are allowed per minute, counted for all clients together because the proxy and Docker hide client addresses. Failed and successful sign-ins are logged without the password.
 
 ## Dashboard endpoints
 
@@ -158,4 +180,4 @@ Body: `{ "agentId": "guid", "attempt": 1, "succeeded": true, "error": null }`. R
 
 ## Real time
 
-SignalR hub at `http://localhost:5080/hubs/network`. One server-to-client message, `changed`, with no payload, sent after devices, scans, events or agent connectivity change. Clients refetch their data.
+SignalR hub at `/hubs/network`. One server-to-client message, `changed`, with no payload, sent after devices, scans, events or agent connectivity change. Clients refetch their data.

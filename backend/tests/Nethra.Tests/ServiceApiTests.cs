@@ -1,7 +1,5 @@
 using System.Net;
 using System.Net.Http.Json;
-using Microsoft.AspNetCore.Http.Connections;
-using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -107,16 +105,8 @@ public sealed class ServiceApiTests(PostgresFixture postgres) : IAsyncLifetime
         Assert.Equal($$"""{"ipAddress":"192.168.1.7","macAddress":"{{UnknownMaker}}"}""", job["target"]!.ToJsonString());
         var scanId = job["scanId"]!.GetValue<Guid>();
 
-        var changes = new SemaphoreSlim(0);
-        await using var connection = new HubConnectionBuilder()
-            .WithUrl("http://localhost/hubs/network", options =>
-            {
-                options.Transports = HttpTransportType.LongPolling;
-                options.HttpMessageHandlerFactory = _ => _app.Server.CreateHandler();
-            })
-            .Build();
-        connection.On("changed", () => { changes.Release(); });
-        await connection.StartAsync(TestContext.Current.CancellationToken);
+        var (connection, changes) = await _app.ConnectHubAsync();
+        await using var _ = connection;
 
         Assert.Equal(HttpStatusCode.Conflict, (await _app.CompleteAsync(scanId, 1)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await _app.SubmitServicesAsync(scanId, 1, UnknownMaker, 9100, 22, 4444)).StatusCode);

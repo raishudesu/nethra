@@ -12,3 +12,5 @@ node_modules/
 .idea/
 *.user
 *.log
+*.dump
+*.crt

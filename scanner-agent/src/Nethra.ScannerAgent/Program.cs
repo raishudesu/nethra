@@ -45,9 +45,17 @@ if (scanOnce)
     }
 }
 
-if (host.Services.GetRequiredService<IOptions<AgentOptions>>().Value.Validate() is { } problem)
+var options = host.Services.GetRequiredService<IOptions<AgentOptions>>().Value;
+if (options.Validate() is { } problem)
 {
     logger.LogCritical("{Problem}", problem);
+    return 1;
+}
+
+using var instance = SingleInstance.TryAcquire(options.ApiUrl);
+if (instance is null)
+{
+    logger.LogCritical("Another scanner agent on this PC already works for {ApiUrl}. Stop the console window or the Windows service first.", options.ApiUrl);
     return 1;
 }
 

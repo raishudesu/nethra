@@ -1,10 +1,20 @@
 name: nethra
 
+x-defaults: &defaults
+  restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
 services:
   db:
+    <<: *defaults
     image: postgres:17-alpine
     container_name: nethra-db
-    restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?}
       POSTGRES_USER: ${POSTGRES_USER:?}
@@ -17,34 +27,62 @@ services:
       retries: 10
 
   api:
+    <<: *defaults
     build: ./backend
     container_name: nethra-api
-    restart: unless-stopped
+    cap_drop: [ALL]
     depends_on:
       db:
         condition: service_healthy
     environment:
       ConnectionStrings__Database: Host=db;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
       Nethra__AgentApiKey: ${AGENT_API_KEY:?}
-      Nethra__FrontendOrigin: ${FRONTEND_ORIGIN:-http://localhost:3000}
+      Nethra__AdminPassword: ${ADMIN_PASSWORD:?}
+      Nethra__LanHost: ${LAN_HOST:-localhost}
+      Nethra__DataProtectionPath: /keys
       Nethra__QuickScanSeconds: ${QUICK_SCAN_SECONDS:-60}
       Nethra__FullScanSeconds: ${FULL_SCAN_SECONDS:-300}
       Nethra__ServiceInspectionEnabled: ${SERVICE_INSPECTION_ENABLED:-false}
-    # Loopback only: the dashboard has no login yet.
+    volumes:
+      - api-keys:/keys
+    # Only for the scanner agent on this PC. Browsers go through the proxy.
     ports:
       - "127.0.0.1:5080:8080"
 
   frontend:
-    build:
-      context: ./frontend
-      args:
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:5080}
+    <<: *defaults
+    build: ./frontend
     container_name: nethra-frontend
-    restart: unless-stopped
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/"]
+      interval: 30s
+      timeout: 5s
+
+  proxy:
+    <<: *defaults
+    image: caddy:2-alpine
+    container_name: nethra-proxy
     depends_on:
       - api
+      - frontend
+    cap_drop: [ALL]
+    # The caddy program file carries this capability and does not start without it.
+    cap_add: [NET_BIND_SERVICE]
+    read_only: true
+    tmpfs:
+      - /config
+    environment:
+      LAN_HOST: ${LAN_HOST:-localhost}
+    volumes:
+      - ./deployment/docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Holds the certificate authority that phones and other PCs may trust.
+      - proxy-data:/data
     ports:
       - "127.0.0.1:3000:3000"
+      - "${LAN_BIND:-127.0.0.1}:3443:3443"
 
 volumes:
   db-data:
+  api-keys:
+  proxy-data:
