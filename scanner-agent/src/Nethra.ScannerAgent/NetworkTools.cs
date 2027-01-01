@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 namespace Nethra.ScannerAgent;
 
 /// <summary>Type and RecordType stay text, so that a request from a newer API can still be read and refused.</summary>
-/// <param name="Target">A host name or IPv4 address, or the MAC address for Wake-on-LAN.</param>
+/// <param name="Target">A host name or IPv4 address, or the MAC address for Wake-on-LAN. Only a label for Wifi.</param>
 public sealed record ToolRequest(Guid Id, string Type, string Subnet, string Target, string? RecordType = null);
 
 /// <summary>One router on the way. Both values are null when it did not answer.</summary>
@@ -20,7 +20,7 @@ public sealed record DnsAnswer(string? Server, string Outcome, double? Ms, IRead
 /// <summary>Address is the one that was contacted. A null ping was lost.</summary>
 public sealed record ToolResult(
     string? Error = null, string? Address = null, IReadOnlyList<double?>? Pings = null, IReadOnlyList<ToolHop>? Hops = null,
-    bool Reached = false, IReadOnlyList<DnsAnswer>? Dns = null);
+    bool Reached = false, IReadOnlyList<DnsAnswer>? Dns = null, WifiReport? Wifi = null);
 
 /// <summary>The tools a user can start. Every count, limit and port is fixed here, and no process is started.</summary>
 internal static partial class NetworkTools

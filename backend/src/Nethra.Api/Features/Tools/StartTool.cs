@@ -33,6 +33,8 @@ public static class StartTool
             return Invalid("target", "A DNS lookup needs a name.");
         if (type is ToolType.Ping or ToolType.Traceroute && deviceId is null == target is null)
             return Invalid("target", "Give either a device or a host name or IPv4 address.");
+        if (type == ToolType.Wifi && (deviceId is not null || target is not null))
+            return Invalid("target", "The Wi-Fi view takes no target.");
         if (type == ToolType.DnsLookup != recordType is not null)
             return Invalid("recordType", "A DNS lookup needs a record type, and nothing else has one.");
 
@@ -51,6 +53,8 @@ public static class StartTool
             target = type == ToolType.WakeOnLan ? device.MacAddress : device.IpAddress;
         }
 
+        if (type == ToolType.Wifi)
+            target = "Wi-Fi adapter";
         if (type == ToolType.DnsLookup && !ToolTarget.IsName(target!))
             return Invalid("target", "This is not a valid name. Use letters without accents, digits, hyphens and dots.");
         if (type is ToolType.Ping or ToolType.Traceroute && !ToolTarget.IsName(target!) && !ToolTarget.IsAllowedAddress(network.Subnet, target!))

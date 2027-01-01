@@ -2,7 +2,7 @@ using System.Threading.RateLimiting;
 
 namespace Nethra.Api.Features.Tools;
 
-public enum ToolType { Ping, Traceroute, DnsLookup, WakeOnLan }
+public enum ToolType { Ping, Traceroute, DnsLookup, WakeOnLan, Wifi }
 
 public enum ToolStatus { Pending, Running, Completed, Failed }
 
@@ -14,9 +14,23 @@ public record ToolHop(string? Address, double? Ms);
 
 public record DnsAnswer(string? Server, DnsOutcome Outcome, double? Ms, List<string> Records);
 
-public record ToolResult(string? Address, List<double?>? Pings, List<ToolHop>? Hops, bool Reached, List<DnsAnswer>? Dns);
+public enum WifiState { Ready, Off, NoAdapter, Refused }
 
-/// <param name="Target">The name or address, or the MAC address for Wake-on-LAN.</param>
+public enum WifiBand { Ghz2, Ghz5, Ghz6 }
+
+public enum WifiSecurity { Unknown, Open, EnhancedOpen, Wep, Wpa, Wpa2, Wpa2Wpa3, Wpa3, Enterprise }
+
+public record WifiConnection(
+    string? Name, int? SignalDbm, WifiBand? Band, int? Channel, int? WidthMhz, double ReceiveMbps, double SendMbps, int? Generation, WifiSecurity Security);
+
+public record WifiNetwork(
+    string? Name, int SignalDbm, WifiBand Band, int Channel, int? WidthMhz, WifiSecurity Security, bool IsConnected, bool IsOwn);
+
+public record WifiReport(WifiState State, WifiConnection? Connection, bool CarriesNetwork, DateTimeOffset? ScannedAt, List<WifiNetwork>? Nearby);
+
+public record ToolResult(string? Address, List<double?>? Pings, List<ToolHop>? Hops, bool Reached, List<DnsAnswer>? Dns, WifiReport? Wifi);
+
+/// <param name="Target">The name or address, the MAC address for Wake-on-LAN, or only a label for Wi-Fi.</param>
 public record ToolRun(Guid Id, Guid NetworkId, string Subnet, ToolType Type, string Target, DnsRecordType? RecordType, DateTimeOffset CreatedAt)
 {
     public ToolStatus Status { get; init; }

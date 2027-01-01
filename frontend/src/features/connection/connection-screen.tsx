@@ -81,7 +81,10 @@ export function ConnectionScreen() {
   const connection = useConnection();
   return (
     <>
-      <h1 className="mb-4 text-xl font-semibold">Connection</h1>
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h1 className="text-xl font-semibold">Connection</h1>
+        <Link href="/connection/wifi" className="link">Wi-Fi signal and channels</Link>
+      </div>
       <QueryView query={connection}>
         {(data) => (
           <div className="space-y-4">

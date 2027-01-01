@@ -30,7 +30,7 @@ Port inspections and speed tests use the same queue, so they never overlap with 
 
 ## How a tool runs
 
-Ping, traceroute, DNS lookup and Wake-on-LAN have their own queue, in the memory of the API (`ToolQueue`).
+Ping, traceroute, DNS lookup, Wake-on-LAN and the Wi-Fi view have their own queue, in the memory of the API (`ToolQueue`).
 
 1. The agent asks for a tool request in a loop of its own. The API holds that question for up to 10 seconds, so a new request reaches the agent at once.
 2. The agent runs the tool and sends the result. The dashboard asks for it every half second.
@@ -40,6 +40,7 @@ Ping, traceroute, DNS lookup and Wake-on-LAN have their own queue, in the memory
 
 - The queue is a database table. One agent does not need a message broker.
 - Tools do not use the scan queue, because a user would wait up to a minute for a running scan, and because presence, the schedule and the charts all read the scans. Their queue is not in the database, because nobody needs a result after a restart. This works only with one API process.
+- The Wi-Fi view is a tool too. It is read on demand, needs the agent at once and is not worth storing. The cost is that another tool waits up to 12 seconds while it runs.
 - The agent connects to the API, never the other way round, so it opens no port.
 - Nethra does not control the router or block devices. That depends on the router model.
 

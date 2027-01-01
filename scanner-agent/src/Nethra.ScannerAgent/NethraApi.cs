@@ -75,7 +75,7 @@ public sealed class NethraApi(HttpClient http)
     }
 
     public async Task SubmitToolAsync(Guid agentId, Guid id, ToolResult result, CancellationToken cancellationToken) =>
-        (await SendAsync(HttpMethod.Post, $"agents/tools/{id}/result", new { agentId, result.Error, result.Address, result.Pings, result.Hops, result.Reached, result.Dns }, cancellationToken)).Dispose();
+        (await SendAsync(HttpMethod.Post, $"agents/tools/{id}/result", new { agentId, result.Error, result.Address, result.Pings, result.Hops, result.Reached, result.Dns, result.Wifi }, cancellationToken)).Dispose();
 
     public async Task CompleteAsync(Guid agentId, ScanJob job, string? error, CancellationToken cancellationToken) =>
         (await SendAsync(HttpMethod.Post, $"agents/jobs/{job.ScanId}/complete", new { agentId, job.Attempt, succeeded = error is null, error }, cancellationToken)).Dispose();

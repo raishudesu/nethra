@@ -150,6 +150,14 @@ The Connection page shows whether your router, the internet and DNS answer, how 
 
 Every 30 seconds, the PC with the scanner agent pings the router and `1.1.1.1` (Cloudflare), and asks its DNS server for the address of `cloudflare.com`. This is on by default; turn it off on the Settings page. Time in which the PC or Docker was off shows as not measured, not as an outage. It needs the scanner agent of this version.
 
+## Wi-Fi
+
+"Wi-Fi signal and channels" on the Connection page shows the signal, channel and speed of the PC with the scanner agent, the networks it hears, and whether your channel is crowded. It sees only what that PC hears, so a PC on a cable without a Wi-Fi adapter shows nothing.
+
+Windows 11 treats the list of networks as location data. If the page says that Windows does not allow it, follow the steps there. The agent is a Windows service, and Windows can refuse it even then. The rest of Nethra does not need this.
+
+It needs the scanner agent of this version.
+
 ## Speed test
 
 The Speed test page measures the internet connection of the PC that runs the scanner agent. It runs only when you start it, and can use several hundred megabytes on a fast line. The test data goes to and from `speed.cloudflare.com`, so Cloudflare sees your public IP address.
