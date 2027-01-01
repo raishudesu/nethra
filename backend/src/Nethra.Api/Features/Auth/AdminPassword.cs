@@ -23,7 +23,8 @@ public sealed class AdminPassword(IOptions<NethraOptions> options, ILogger<Admin
     public string Stamp { get; } = Convert.ToBase64String(
         Rfc2898DeriveBytes.Pbkdf2(options.Value.AdminPassword, "nethra-session-stamp"u8, 600_000, HashAlgorithmName.SHA256, 32));
 
-    public PasswordCheck Check(string password)
+    /// <param name="purpose">Only for the log.</param>
+    public PasswordCheck Check(string password, string purpose = "Sign-in")
     {
         // One at a time, so parallel guesses cannot all pass the limit before the first failure is counted.
         lock (_lock)
@@ -34,12 +35,12 @@ public sealed class AdminPassword(IOptions<NethraOptions> options, ILogger<Admin
 
             if (Secret.Matches(password, options.Value.AdminPassword))
             {
-                logger.LogInformation("Sign-in succeeded.");
+                logger.LogInformation("{Purpose} succeeded.", purpose);
                 return PasswordCheck.Correct;
             }
 
             _failures.AttemptAcquire();
-            logger.LogWarning("Sign-in failed: wrong password.");
+            logger.LogWarning("{Purpose} failed: wrong password.", purpose);
             return PasswordCheck.Wrong;
         }
     }

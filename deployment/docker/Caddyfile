@@ -13,8 +13,8 @@
 }
 
 (nethra) {
-	# The scanner agent uses port 5080 on this PC, so nothing on the network needs these.
-	@agents path /api/v1/agents /api/v1/agents/*
+	# The scanner agent and the Wi-Fi password helper use port 5080 on this PC, so nothing on the network needs these.
+	@agents path /api/v1/agents /api/v1/agents/* /api/v1/helper /api/v1/helper/*
 	handle @agents {
 		respond 404
 	}

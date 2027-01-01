@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Empty, Panel, QueryView, Time } from "@/components/ui";
 import type { WifiConnection, WifiNetwork, WifiReport } from "@/lib/types";
+import { SavedNetworks } from "../wifi-passwords/saved-networks";
 import { useWifi } from "./queries";
 import { bandLabels, channelHints, securityLabels, signalLabel } from "./wifi";
 
@@ -151,6 +152,7 @@ export function WifiScreen() {
         </div>
       </div>
       <QueryView query={wifi}>{(report) => <Report report={report} />}</QueryView>
+      <SavedNetworks />
       <p className="mt-4 max-w-prose text-dim">
         Everything here is what the PC with the scanner agent hears. The page reads it every 2 minutes while it is open, and scans at most once a minute.
       </p>

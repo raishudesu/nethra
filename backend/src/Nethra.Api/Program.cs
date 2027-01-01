@@ -14,12 +14,14 @@ using Nethra.Api.Features.Auth;
 using Nethra.Api.Features.Connection;
 using Nethra.Api.Features.Devices;
 using Nethra.Api.Features.Monitoring;
+using Nethra.Api.Features.Helper;
 using Nethra.Api.Features.Overview;
 using Nethra.Api.Features.Router;
 using Nethra.Api.Features.Scans;
 using Nethra.Api.Features.Settings;
 using Nethra.Api.Features.SpeedTests;
 using Nethra.Api.Features.Tools;
+using Nethra.Api.Features.WifiPasswords;
 using Nethra.Api.Hubs;
 using Nethra.Api.Middleware;
 using Nethra.Infrastructure.Persistence;
@@ -35,14 +37,17 @@ builder.Services.AddSingleton<NetworkMonitor>();
 builder.Services.AddHostedService(services => services.GetRequiredService<NetworkMonitor>());
 
 builder.Services.AddSingleton<ToolQueue>();
+builder.Services.AddSingleton<WifiHelper>();
 builder.Services.AddSingleton<AdminPassword>();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(SessionCookie.Configure)
-    .AddScheme<AuthenticationSchemeOptions, AgentKeyHandler>(AgentKeyHandler.Name, null);
+    .AddScheme<AuthenticationSchemeOptions, AgentKeyHandler>(AgentKeyHandler.Name, null)
+    .AddScheme<AuthenticationSchemeOptions, HelperKeyHandler>(HelperKeyHandler.Name, null);
 // The fallback covers every endpoint that says nothing about authorization, so a new one is closed by default.
 builder.Services.AddAuthorizationBuilder()
     .SetFallbackPolicy(new AuthorizationPolicyBuilder(CookieAuthenticationDefaults.AuthenticationScheme).RequireAuthenticatedUser().Build())
-    .AddPolicy(AgentKeyHandler.Name, policy => policy.AddAuthenticationSchemes(AgentKeyHandler.Name).RequireAuthenticatedUser());
+    .AddPolicy(AgentKeyHandler.Name, policy => policy.AddAuthenticationSchemes(AgentKeyHandler.Name).RequireAuthenticatedUser())
+    .AddPolicy(HelperKeyHandler.Name, policy => policy.AddAuthenticationSchemes(HelperKeyHandler.Name).RequireAuthenticatedUser());
 var dataProtection = builder.Services.AddDataProtection().SetApplicationName("Nethra");
 if (builder.Configuration["Nethra:DataProtectionPath"] is { Length: > 0 } keyPath)
     dataProtection.PersistKeysToFileSystem(new DirectoryInfo(keyPath));
@@ -133,6 +138,11 @@ StartTool.Map(api);
 GetTool.Map(api);
 GetSettings.Map(api);
 UpdateSettings.Map(api);
+GetWifiPasswords.Map(api);
+EnableWifiPasswords.Map(api);
+DisableWifiPasswords.Map(api);
+ListSavedNetworks.Map(api);
+ShowWifiPassword.Map(api);
 
 var agents = api.MapGroup("/agents").RequireAuthorization(AgentKeyHandler.Name);
 RegisterAgent.Map(agents);
@@ -145,6 +155,11 @@ SubmitConnection.Map(agents);
 CompleteJob.Map(agents);
 ClaimTool.Map(agents);
 SubmitTool.Map(agents);
+
+var helpers = api.MapGroup("/helper").RequireAuthorization(HelperKeyHandler.Name);
+PairHelper.Map(helpers);
+ClaimHelperRequest.Map(helpers);
+AnswerHelperRequest.Map(helpers);
 
 await using (var scope = app.Services.CreateAsyncScope())
 {

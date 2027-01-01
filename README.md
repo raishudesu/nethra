@@ -166,6 +166,30 @@ Windows 11 treats the list of networks as location data. If the page says that W
 
 It needs the scanner agent of this version.
 
+### Saved Wi-Fi passwords (optional)
+
+Nethra can show the password and a QR code of a Wi-Fi network that is saved on this PC, so that a phone can join. This is off. Nothing in Nethra can read a password until you turn it on and install a separate program, the Wi-Fi password helper.
+
+Read [the disclaimer](deployment/wifi-helper/DISCLAIMER.txt) and [what this does not protect against](docs/security.md#saved-wi-fi-passwords) first. In short: anyone who can sign in to Nethra and knows its password can then see these passwords.
+
+If you upgraded Nethra from a version without this, run `docker compose restart proxy` once, so that the proxy blocks the addresses of the helper for other devices.
+
+1. In Nethra, open Settings, "Saved Wi-Fi passwords", "Turn on…". Accept the disclaimer and enter your Nethra password. You get a pairing code that works once, for 10 minutes.
+2. In a PowerShell window that is **not** open as administrator, in this folder, run:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File deployment\wifi-helper\install.ps1
+   ```
+
+   It shows the disclaimer again. Type `YES`, and then the pairing code.
+3. Open "Wi-Fi signal and channels" and choose "Load the list" under "Saved networks".
+
+The helper is installed in `%LOCALAPPDATA%\Programs\Nethra Wi-Fi Helper` for your Windows account only. It starts when you sign in, and shows a shield icon in the notification area.
+
+- Upgrade: get a new pairing code in the settings, and run `install.ps1` again.
+- Turn off: choose "Turn off" in the settings. The helper loses its access at once, but stays installed.
+- Remove: run `deployment\wifi-helper\uninstall.ps1`, not as administrator.
+
 ## Notes, tags and export
 
 On the page of a device you can add a note and up to 10 tags. The device list can be filtered by tag, and its search also looks in the notes. "Export shown as CSV" saves the devices that the list shows, so all of them without a filter. In cells that start like a formula, or have one after a semicolon or line break, an apostrophe is added, so that a spreadsheet does not run what a device put in its name.

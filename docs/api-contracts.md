@@ -17,11 +17,13 @@ Browsers reach everything through one origin. A Caddy proxy sends `/api/*` and `
 | --- | --- |
 | `http://localhost:3000`, `http://127.0.0.1:3000` | Dashboard on this PC, through Caddy. Always bound to loopback. |
 | `https://<LAN_HOST>:3443` | Dashboard on the home network, through Caddy with its own certificate authority. Bound to loopback unless `LAN_BIND` is changed. |
-| `http://localhost:5080` | The API itself, for the scanner agent. Always bound to loopback. |
+| `http://localhost:5080` | The API itself, for the scanner agent and the Wi-Fi password helper. Always bound to loopback. |
 
 The API accepts only the hosts `localhost`, `127.0.0.1` and `LAN_HOST`. Unsafe methods and the hub reject an `Origin` header that is not the origin of the request itself (403). The API takes the original scheme from Caddy's `X-Forwarded-Proto`.
 
 Agent endpoints (`/agents/*`) require the header `X-Agent-Key`, equal to `AGENT_API_KEY`. The comparison is constant time. The API refuses to start if the key is missing or shorter than 32 characters.
+
+Helper endpoints (`/helper/*`) require the header `X-Helper-Key`, which a helper gets by pairing. Neither key opens the endpoints of the other. Caddy answers 404 for both groups.
 
 ## Enums
 
@@ -41,6 +43,9 @@ Agent endpoints (`/agents/*`) require the header `X-Agent-Key`, equal to `AGENT_
 | WifiState | `Ready`, `Off`, `NoAdapter`, `Refused` (Windows does not allow it) |
 | WifiBand | `Ghz2` (2.4 GHz), `Ghz5`, `Ghz6` |
 | WifiSecurity | `Unknown`, `Open`, `EnhancedOpen`, `Wep`, `Wpa`, `Wpa2`, `Wpa2Wpa3`, `Wpa3`, `Enterprise` |
+| SavedNetworkSecurity | `Unknown`, `Open`, `EnhancedOpen`, `Wep`, `Wpa`, `Wpa2`, `Wpa3`, `Enterprise` |
+| HelperRequestKind | `List`, `Show` |
+| HelperOutcome | `Done`, `NoPassword`, `NotReadable`, `Enterprise`, `UnknownNetwork`, `TooMany`, `Failed` |
 | DeviceEventType | `Discovered`, `Online`, `Offline`, `IpChanged`, `TrustChanged` |
 
 ## Sign-in
@@ -53,9 +58,9 @@ There is one administrator and no user name. The password is `ADMIN_PASSWORD`; t
 | POST | `/auth/logout` | | 204, also without a session |
 | GET | `/auth/session` | | 204 with a session, else 401 |
 
-The cookie is `HttpOnly`, `SameSite=Strict`, `Secure` on HTTPS, and lasts 7 days from the last use. It survives an API restart. Every dashboard endpoint and the SignalR hub require it and answer 401 without it, never a redirect. Only `/auth/login`, `/auth/logout`, `/health` and the agent endpoints work without it. The agent key does not open dashboard endpoints, and the cookie does not open agent endpoints.
+The cookie is `HttpOnly`, `SameSite=Strict`, `Secure` on HTTPS, and lasts 7 days from the last use. It survives an API restart. Every dashboard endpoint and the SignalR hub require it and answer 401 without it, never a redirect. Only `/auth/login`, `/auth/logout`, `/health`, the agent endpoints and the helper endpoints work without it. The agent key does not open dashboard endpoints, and the cookie does not open agent endpoints.
 
-At most 10 failed attempts are allowed per minute, counted for all clients together because the proxy and Docker hide client addresses. Failed and successful sign-ins are logged without the password.
+At most 10 failed attempts are allowed per minute, counted for all clients together because the proxy and Docker hide client addresses. The Nethra password for saved Wi-Fi passwords counts here too. Failed and successful sign-ins are logged without the password.
 
 ## Dashboard endpoints
 
@@ -99,6 +104,24 @@ At most 10 failed attempts are allowed per minute, counted for all clients toget
 | PUT | `/settings` | `Settings`, complete | `Settings`; 400 if a value is missing or out of range |
 
 `Settings`: `{ "quickScanSeconds": 60, "fullScanSeconds": 300, "offlineThreshold": 3, "goneAfterHours": 24, "serviceInspectionEnabled": false, "connectionMonitorEnabled": true, "speedTestHours": 0, "historyDays": 365 }`. The intervals are from 10 to 86400, the threshold from 1 to 100, and `goneAfterHours` from 0 (never) to 8760. `speedTestHours` is 0 (never), 6, 12, 24 or 168, and `historyDays` is 0 (keep everything), 90, 180 or 365. The environment variables only fill these at the first start. Changes apply at once.
+
+### Saved Wi-Fi passwords
+
+Off at first. `/settings` does not contain it, because turning it on needs more than a session.
+
+| Method | Path | Body | Returns |
+| --- | --- | --- | --- |
+| GET | `/wifi-passwords` | | `{ "enabled": true, "paired": true, "connected": true, "outdated": false }` |
+| POST | `/wifi-passwords/enable` | `{ "adminPassword": "...", "acceptedRisks": true }` | `{ "pairingCode": "...", "expiresAt": "..." }`. Turns it on, or gives a new code. A helper from before loses its access. |
+| POST | `/wifi-passwords/disable` | | 204. The helper loses its access at once. |
+| POST | `/wifi-passwords/networks` | | `[{ "id": "guid", "name": "Home", "ssid": "Home", "security": "Wpa2", "isHidden": false }]`; 409 |
+| POST | `/wifi-passwords/show` | `{ "adminPassword": "...", "networkId": "guid", "publicKey": "base64" }` | `{ "outcome": "Done", "encryptedPassword": "base64" }`; 409 |
+
+- `enable` and `show` answer 400 when the password is wrong (not 401, which means that the session ended), when the risks are not accepted, and over plain HTTP from anything but `localhost` and `127.0.0.1`. They answer 429 with `Retry-After` after too many attempts.
+- 409 says in `detail` what is wrong: turned off, not paired, not running, too old, or no answer within 8 seconds.
+- `connected` means that the helper asked for a request in the last 15 seconds.
+- `name` is cleaned for display. `ssid` is the exact name, or null when it is not valid UTF-8 or has control characters.
+- `publicKey` is a new RSA key of 2048 to 4096 bits as SPKI. `encryptedPassword` is RSA-OAEP with SHA-256 over the UTF-8 password, and null unless the outcome is `Done`.
 
 ### Alerts
 
@@ -307,6 +330,16 @@ Result of a `SpeedTest` scan. Body: `{ "agentId": "guid", "attempt": 1, "observe
 ### POST /agents/jobs/{scanId}/complete
 
 Body: `{ "agentId": "guid", "attempt": 1, "succeeded": true, "error": null }`. Returns 204, also when repeated. Success without stored results returns 409. A failure is retried until 3 attempts have been made, then the scan is `Failed`.
+
+## Helper endpoints
+
+| Method | Path | Body | Returns |
+| --- | --- | --- | --- |
+| POST | `/helper/pair` | `{ "code": "..." }` | `{ "key": "..." }`, shown once. Works without a key. 401 if the code is wrong, used or older than 10 minutes. |
+| GET | `/helper/requests/next?protocol=1` | | `{ "id": "guid", "kind": "Show", "networkId": "guid", "publicKey": "base64" }` once, or 204 after 10 seconds. `networkId` and `publicKey` are null for `List`. |
+| POST | `/helper/requests/{id}/answer` | `{ "outcome": "Done", "networks": [{ "id", "security", "isHidden", "ssid" }], "encryptedPassword": null }` | 204; 409 if nobody waits any more |
+
+`networks` holds at most 500 items. A helper with another `protocol` gets no requests and counts as `outdated`.
 
 ## Processing rules
 

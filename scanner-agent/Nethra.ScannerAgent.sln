@@ -11,6 +11,10 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nethra.ScannerAgent.Tests", "tests\Nethra.ScannerAgent.Tests\Nethra.ScannerAgent.Tests.csproj", "{8C630692-EB1D-40B4-8804-7FCE0E9E96F9}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nethra.WifiHelper", "src\Nethra.WifiHelper\Nethra.WifiHelper.csproj", "{888493D0-2A33-46BD-8112-77A143496DC9}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nethra.WifiHelper.Tests", "tests\Nethra.WifiHelper.Tests\Nethra.WifiHelper.Tests.csproj", "{7F86213E-1A2B-4EDC-996B-86C566DB1C81}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -45,6 +49,30 @@ Global
 		{8C630692-EB1D-40B4-8804-7FCE0E9E96F9}.Release|x64.Build.0 = Release|Any CPU
 		{8C630692-EB1D-40B4-8804-7FCE0E9E96F9}.Release|x86.ActiveCfg = Release|Any CPU
 		{8C630692-EB1D-40B4-8804-7FCE0E9E96F9}.Release|x86.Build.0 = Release|Any CPU
+		{888493D0-2A33-46BD-8112-77A143496DC9}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{888493D0-2A33-46BD-8112-77A143496DC9}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{888493D0-2A33-46BD-8112-77A143496DC9}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{888493D0-2A33-46BD-8112-77A143496DC9}.Debug|x64.Build.0 = Debug|Any CPU
+		{888493D0-2A33-46BD-8112-77A143496DC9}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{888493D0-2A33-46BD-8112-77A143496DC9}.Debug|x86.Build.0 = Debug|Any CPU
+		{888493D0-2A33-46BD-8112-77A143496DC9}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{888493D0-2A33-46BD-8112-77A143496DC9}.Release|Any CPU.Build.0 = Release|Any CPU
+		{888493D0-2A33-46BD-8112-77A143496DC9}.Release|x64.ActiveCfg = Release|Any CPU
+		{888493D0-2A33-46BD-8112-77A143496DC9}.Release|x64.Build.0 = Release|Any CPU
+		{888493D0-2A33-46BD-8112-77A143496DC9}.Release|x86.ActiveCfg = Release|Any CPU
+		{888493D0-2A33-46BD-8112-77A143496DC9}.Release|x86.Build.0 = Release|Any CPU
+		{7F86213E-1A2B-4EDC-996B-86C566DB1C81}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7F86213E-1A2B-4EDC-996B-86C566DB1C81}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7F86213E-1A2B-4EDC-996B-86C566DB1C81}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{7F86213E-1A2B-4EDC-996B-86C566DB1C81}.Debug|x64.Build.0 = Debug|Any CPU
+		{7F86213E-1A2B-4EDC-996B-86C566DB1C81}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{7F86213E-1A2B-4EDC-996B-86C566DB1C81}.Debug|x86.Build.0 = Debug|Any CPU
+		{7F86213E-1A2B-4EDC-996B-86C566DB1C81}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7F86213E-1A2B-4EDC-996B-86C566DB1C81}.Release|Any CPU.Build.0 = Release|Any CPU
+		{7F86213E-1A2B-4EDC-996B-86C566DB1C81}.Release|x64.ActiveCfg = Release|Any CPU
+		{7F86213E-1A2B-4EDC-996B-86C566DB1C81}.Release|x64.Build.0 = Release|Any CPU
+		{7F86213E-1A2B-4EDC-996B-86C566DB1C81}.Release|x86.ActiveCfg = Release|Any CPU
+		{7F86213E-1A2B-4EDC-996B-86C566DB1C81}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -52,5 +80,7 @@ Global
 	GlobalSection(NestedProjects) = preSolution
 		{8316CCE1-EC9F-48DA-A91E-624AD7A7EFA0} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{8C630692-EB1D-40B4-8804-7FCE0E9E96F9} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{888493D0-2A33-46BD-8112-77A143496DC9} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{7F86213E-1A2B-4EDC-996B-86C566DB1C81} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal

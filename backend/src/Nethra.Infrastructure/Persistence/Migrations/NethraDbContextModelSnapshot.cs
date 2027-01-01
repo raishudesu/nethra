@@ -434,6 +434,12 @@ namespace Nethra.Infrastructure.Persistence.Migrations
                     b.Property<int>("SpeedTestHours")
                         .HasColumnType("integer");
 
+                    b.Property<string>("WifiHelperKeyHash")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("WifiPasswordsEnabled")
+                        .HasColumnType("boolean");
+
                     b.HasKey("Id");
 
                     b.ToTable("Settings");

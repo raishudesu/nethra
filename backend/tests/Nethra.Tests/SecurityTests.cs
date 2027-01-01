@@ -23,7 +23,10 @@ public sealed class SecurityTests(PostgresFixture postgres) : IAsyncDisposable
     {
         string[] anonymous =
         [
-            "/api/v1/auth/login", "/api/v1/auth/logout", "/health",
+            "/api/v1/auth/login", "/api/v1/auth/logout",
+            // Proves itself with a one-time code in the body.
+            "/api/v1/helper/pair",
+            "/health",
             // Static files of the API reference, which Scalar itself makes public. Like the reference, they exist only in Development.
             "/scalar/favicon.svg", "/scalar/scalar.aspnetcore.js", "/scalar/scalar.js",
         ];
@@ -33,15 +36,15 @@ public sealed class SecurityTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.Equal(anonymous, endpoints.Where(e => e.Metadata.GetMetadata<IAllowAnonymous>() is not null).Select(Path).Order());
         Assert.Contains(endpoints, e => Path(e) == "/hubs/network");
         Assert.Equal(10, endpoints.Count(IsAgent));
+        Assert.Equal(3, endpoints.Count(IsHelper));
         foreach (var endpoint in endpoints.Where(e => !anonymous.Contains(Path(e))))
         {
             var policies = endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Select(a => a.Policy);
-            Assert.Equal(IsAgent(endpoint) ? ["AgentKey"] : [], policies);
+            Assert.Equal(IsAgent(endpoint) ? ["AgentKey"] : IsHelper(endpoint) ? ["HelperKey"] : [], policies);
 
-            var wrongCredentials = IsAgent(endpoint) ? _app.Web : _app.Agent;
             foreach (var method in endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? ["GET"])
             {
-                foreach (var client in new[] { stranger, wrongCredentials })
+                foreach (var client in IsAgent(endpoint) ? [stranger, _app.Web] : IsHelper(endpoint) ? [stranger, _app.Web, _app.Agent] : new[] { stranger, _app.Agent })
                 {
                     // The body is invalid on purpose: access is checked first.
                     using var request = new HttpRequestMessage(new HttpMethod(method), Regex.Replace(Path(endpoint), @"\{[^}]+\}", Guid.NewGuid().ToString()));
@@ -60,6 +63,7 @@ public sealed class SecurityTests(PostgresFixture postgres) : IAsyncDisposable
 
         static string Path(RouteEndpoint endpoint) => "/" + endpoint.RoutePattern.RawText!.TrimStart('/');
         static bool IsAgent(RouteEndpoint endpoint) => Path(endpoint).StartsWith("/api/v1/agents/");
+        static bool IsHelper(RouteEndpoint endpoint) => Path(endpoint).StartsWith("/api/v1/helper/");
     }
 
     [Theory]

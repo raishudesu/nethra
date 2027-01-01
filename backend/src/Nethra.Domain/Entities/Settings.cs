@@ -22,4 +22,10 @@ public class Settings
 
     /// <summary>The days after which old scans and events are deleted. 0 keeps them all.</summary>
     public int HistoryDays { get; set; } = 365;
+
+    /// <summary>Whether the dashboard may show saved Wi-Fi passwords. Needs the separate helper program.</summary>
+    public bool WifiPasswordsEnabled { get; set; }
+
+    /// <summary>SHA-256 of the key of the paired helper. Null when none is paired.</summary>
+    public string? WifiHelperKeyHash { get; set; }
 }
