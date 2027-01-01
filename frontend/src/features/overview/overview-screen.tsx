@@ -1,15 +1,14 @@
 "use client";
 
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { Empty, Panel, QueryView, Time } from "@/components/ui";
-import type { Device } from "@/lib/types";
-import { deviceName, effectiveType } from "../devices/device";
 import { EventList } from "../devices/event-list";
-import { TypeLabel } from "../devices/labels";
 import { useDevices } from "../devices/queries";
+import { UnknownDevices } from "../devices/review-list";
 import { ScanControls } from "../scans/scan-controls";
+import { NetworkActivity } from "./activity";
 import { AddressMap } from "./address-map";
+import { DeviceTypes } from "./device-types";
 import { useOverview } from "./queries";
 
 function Count({ label, value, mark }: { label: string; value: number; mark?: ReactNode }) {
@@ -18,25 +17,6 @@ function Count({ label, value, mark }: { label: string; value: number; mark?: Re
       <dt className="flex items-center gap-1.5 text-dim">{mark}{label}</dt>
       <dd className="font-mono text-3xl leading-tight">{value}</dd>
     </div>
-  );
-}
-
-function ReviewList({ devices }: { devices: Device[] }) {
-  return (
-    <ul className="divide-y divide-line">
-      {devices.map((device) => (
-        <li key={device.id} className="flex items-baseline justify-between gap-3 px-4 py-2">
-          <div className="min-w-0">
-            <Link href={`/devices/${device.id}`} className="link font-medium wrap-anywhere">{deviceName(device)}</Link>
-            <p className="text-dim wrap-anywhere">
-              {effectiveType(device) && <><TypeLabel device={device} />, </>}
-              {device.isRandomizedMac ? "Private MAC address" : (device.manufacturer ?? "Unknown manufacturer")}, first seen <Time iso={device.firstSeenAt} />
-            </p>
-          </div>
-          <span className="shrink-0 font-mono">{device.ipAddress ?? "No IP"}</span>
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -91,28 +71,10 @@ export function OverviewScreen() {
               </div>
             </Panel>
 
-            <Panel title="Unknown devices to review" className="self-start">
-              <QueryView query={devices}>
-                {(all) => {
-                  const unknown = all
-                    .filter((device) => device.trustStatus === "Unknown")
-                    .sort((a, b) => Date.parse(b.firstSeenAt) - Date.parse(a.firstSeenAt));
-                  if (all.length === 0) return <Empty>No devices yet. Start the scanner agent, then run a scan.</Empty>;
-                  if (unknown.length === 0) return <Empty>You have reviewed every device.</Empty>;
-                  return (
-                    <>
-                      <ReviewList devices={unknown.slice(0, 6)} />
-                      {unknown.length > 6 && (
-                        <details className="border-t border-line">
-                          <summary className="cursor-pointer px-4 py-2 font-medium">Show {unknown.length - 6} more</summary>
-                          <ReviewList devices={unknown.slice(6)} />
-                        </details>
-                      )}
-                    </>
-                  );
-                }}
-              </QueryView>
-            </Panel>
+            <NetworkActivity />
+            <DeviceTypes />
+
+            <UnknownDevices />
 
             <Panel title="Recent events" className="self-start lg:col-span-2">
               {recentEvents.length === 0 ? (

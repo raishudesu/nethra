@@ -14,7 +14,7 @@ Nethra is a self-hosted network discovery, monitoring, and management platform. 
 
 The plan is to build Nethra as a **modular monolith with a separate Windows Scanner Agent**. Docker hosts the web application, API, and database, while the agent runs directly on Windows to access the physical network interface.
 
-The project will be developed in stages, starting with reliable device discovery and monitoring. Router-level access control comes later.
+The project will be developed in stages, starting with reliable device discovery and monitoring. Router integration and device blocking are out of scope, because they depend on the router model and its firmware.
 
 ## **1. Project goals**
 
@@ -31,12 +31,12 @@ The project will be developed in stages, starting with reliable device discovery
 | Device history            | Track IP changes and discovery events             | Phase 2  |
 | Network topology          | Visualize devices and known relationships         | Phase 2  |
 | Service inspection        | Identify open ports and available services        | Phase 2  |
-| Router integration        | Retrieve router-connected device information      | Phase 3  |
-| Device blocking           | Block/unblock devices through supported providers | Phase 3  |
+| Speed test                | Measure the internet connection on request        | Phase 3  |
 
 ### **Non-goals for the initial version**
 
 - Replacing a router or firewall.
+- Managing a router, or blocking devices.
 - Deep packet inspection.
 - Capturing or analyzing private network traffic.
 - Automatically exploiting or testing discovered devices.
@@ -142,7 +142,7 @@ nethra/
 │       │   │   ├── topology/
 │       │   │   ├── scans/
 │       │   │   ├── security/
-│       │   │   ├── router/
+│       │   │   ├── speed-test/
 │       │   │   └── settings/
 │       │   └── login/
 │       ├── components/
@@ -176,7 +176,6 @@ nethra/
 │   │   │   ├── Persistence/
 │   │   │   ├── Discovery/
 │   │   │   ├── Identification/
-│   │   │   ├── AccessControl/
 │   │   │   └── Services/
 │   │   │
 │   │   └── Nethra.Contracts/
@@ -210,12 +209,10 @@ nethra/
 │
 └── docs/
     ├── architecture.md
-    ├── system-design.md
     ├── database-schema.md
     ├── api-contracts.md
     ├── scanner-design.md
-    ├── security.md
-    └── implementation-roadmap.md
+    └── security.md
 ```
 
 ### **Architecture conventions**
@@ -244,7 +241,7 @@ Organize backend endpoints and handlers around business capabilities.
 | Identification | Vendor, hostname, and device classification  |
 | Monitoring     | Availability and device events               |
 | Topology       | Network relationships and visualization data |
-| AccessControl  | Block/unblock and provider management        |
+| SpeedTests     | Internet speed measurements                  |
 | Settings       | Application and discovery configuration      |
 
 Use a request/handler approach for operations.
@@ -399,9 +396,9 @@ Scan configuration, execution status, job ownership, timestamps, retry count.
 
 Device discovered, online, offline, IP changed, trust status changed.
 
-**AccessControl**
+**SpeedTest**
 
-RouterIntegration, AccessControlRule, AccessControlAudit.
+`ScanId`, `MeasuredAt`, `DownloadMbps`, `UploadMbps`, `LatencyMs`
 
 ### **Important database decisions**
 
@@ -437,9 +434,6 @@ Base URL: `/api/v1`
 | GET    | `/agents/jobs/next`                    | Poll for next job      |
 | POST   | `/agents/jobs/{id}/results`            | Submit results         |
 | POST   | `/agents/jobs/{id}/complete`           | Complete job           |
-| GET    | `/access-control/providers`            | List providers         |
-| POST   | `/access-control/devices/{id}/block`   | Request device block   |
-| POST   | `/access-control/devices/{id}/unblock` | Request device unblock |
 
 Use separate authentication policies for dashboard users and scanner agents.
 
@@ -506,7 +500,7 @@ The interface should feel like a network intelligence and monitoring console rat
 
 **Security**
 
-**Router Integration**
+**Speed test**
 
 **Settings**
 
@@ -664,26 +658,15 @@ Security should be built into the initial foundation.
 | API                 | Authorization and validation               |
 | Scanner             | Unique agent credentials                   |
 | Agent communication | HTTPS in production                        |
-| Router credentials  | Encrypted/protected storage                |
 | Nmap                | Restricted targets and arguments           |
 | Database            | Internal network only                      |
 | Firewall            | Restrict API access to trusted LAN         |
 | Audit               | Record sensitive operations                |
 | Secrets             | Environment variables or protected storage |
 
-For access control, always distinguish between:
-
-- Requested.
-- Pending.
-- Applied.
-- Failed.
-- Unsupported.
-
-A successful API request to block a device does not automatically mean the router actually blocked it.
-
 ## **12. Development roadmap**
 
-I recommend building Nethra in seven milestones.
+I recommend building Nethra in six milestones.
 
 **Milestone 1 — Foundation**
 
@@ -761,21 +744,7 @@ Estimated: 4–6 days
 
 **Acceptance:** Devices have richer profiles and the network can be visualized using discovered information.
 
-**Milestone 6 — Access Control**
-
-Estimated: 4–7 days, dependent on router support
-
-- Implement `IAccessControlProvider`.
-- Implement Windows Firewall provider.
-- Identify Huawei router model and firmware.
-- Investigate supported management interfaces.
-- Implement Huawei integration if feasible.
-- Add block/unblock operations.
-- Add audit history.
-
-**Acceptance:** Supported access-control operations work and report their actual outcome.
-
-**Milestone 7 — Hardening and Deployment**
+**Milestone 6 — Hardening and Deployment**
 
 Estimated: 3–5 days
 
@@ -790,7 +759,7 @@ Estimated: 3–5 days
 
 **Acceptance:** Nethra operates reliably on the home network with protected access and persistent data.
 
-Estimates are approximate part-time development estimates; router integration may take longer depending on hardware and firmware.
+Estimates are approximate part-time development estimates.
 
 ## **13. Testing scenarios**
 
@@ -807,7 +776,6 @@ Before considering the MVP complete, test these situations:
 | API restarts                   | Agent resumes communication           |
 | Duplicate scan results         | No duplicate device creation          |
 | Invalid subnet submitted       | Request rejected                      |
-| Router integration unavailable | Core monitoring continues             |
 | Device uses randomized MAC     | Identity matching handles uncertainty |
 
 ## **14. Important architectural decisions**
@@ -826,7 +794,7 @@ There are several things I would deliberately avoid implementing too early.
 
 **6. No overcomplicated device identity.** Start with MAC, IP history, hostname, and supporting observations. Add more advanced identity matching only when real-world cases require it.
 
-**7. No privileged frontend operations.** The frontend requests operations; the backend validates them; the agent or router provider executes them.
+**7. No privileged frontend operations.** The frontend requests operations; the backend validates them; the agent executes them.
 
 ## **15. Initial implementation checklist**
 
@@ -888,7 +856,7 @@ These are useful starting points for implementation:
 
 # **Build the discovery engine first.**
 
-The most important proof of concept for Nethra is not the dashboard, topology, or router integration. It is successfully discovering devices on your actual home network and reliably identifying them across repeated scans.
+The most important proof of concept for Nethra is not the dashboard or topology. It is successfully discovering devices on your actual home network and reliably identifying them across repeated scans.
 
 Once that works, the rest of the platform becomes much easier to build around reliable discovery data.
 

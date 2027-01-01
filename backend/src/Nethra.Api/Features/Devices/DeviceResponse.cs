@@ -20,6 +20,7 @@ public class DeviceResponse(Device device, Network network)
     public string? AdvertisedName => device.AdvertisedName;
     public string? Model => device.Model;
     public DetectedType? DetectedType => Detection?.Type;
+    public IEnumerable<int> OpenTcpPorts => device.OpenTcpPorts.Order();
     public DeviceStatus Status => device.Status;
     public TrustStatus TrustStatus => device.TrustStatus;
     public DateTimeOffset FirstSeenAt => device.FirstSeenAt;

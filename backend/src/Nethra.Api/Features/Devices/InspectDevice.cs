@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 using Nethra.Infrastructure.Persistence;
 using Nethra.Api.Features.Scans;
 using Nethra.Api.Hubs;
@@ -15,10 +14,9 @@ public static class InspectDevice
         api.MapPost("/devices/{id:guid}/services/inspect", HandleAsync).Produces<ScanResponse>(StatusCodes.Status201Created);
 
     private static async Task<IResult> HandleAsync(
-        Guid id, NethraDbContext db, IHubContext<NetworkHub> hub, IOptions<NethraOptions> options, TimeProvider clock,
-        CancellationToken ct)
+        Guid id, NethraDbContext db, IHubContext<NetworkHub> hub, TimeProvider clock, CancellationToken ct)
     {
-        if (!options.Value.ServiceInspectionEnabled)
+        if (!(await db.GetSettingsAsync(ct)).ServiceInspectionEnabled)
             return Results.Problem("Service inspection is disabled.", statusCode: StatusCodes.Status409Conflict);
 
         var device = await db.Devices.AsNoTracking().SingleOrDefaultAsync(d => d.Id == id, ct);

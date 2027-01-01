@@ -5,15 +5,15 @@ import { useId, useState, type ReactNode, type SubmitEvent } from "react";
 import { Empty, ErrorText, Panel, QueryView, Time } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
-import type { DeviceDetail, DiscoverySource, TrustStatus } from "@/lib/types";
+import type { DeviceDetail, TrustStatus } from "@/lib/types";
 import { detectedTypeLabel, deviceName } from "./device";
+import { DeviceActivityPanel } from "./device-activity";
 import { EventList } from "./event-list";
-import { StatusLabel, TrustLabel, TypeLabel } from "./labels";
+import { StatusLabel, TrustLabel, TypeLabel, sourceLabels } from "./labels";
 import { OpenPorts } from "./open-ports";
 import { useDevice, useDeviceHistory, useEditDevice, useSetTrust, type DeviceEdit } from "./queries";
 import { advertisedServiceLabel } from "./services";
 
-const sourceLabels: Record<DiscoverySource, string> = { Arp: "ARP", Icmp: "ICMP (ping)", Mdns: "mDNS (Bonjour)", Ssdp: "SSDP (UPnP)" };
 const typeIdeas = ["Phone", "Tablet", "Computer", "Laptop", "Desktop", "TV", "Speaker", "Camera", "Printer", "Router", "Storage", "Smart home", "Game console"];
 
 function EditForm({ device }: { device: DeviceDetail }) {
@@ -164,6 +164,7 @@ function Detail({ device }: { device: DeviceDetail }) {
           <EditForm device={device} />
           <TrustForm device={device} />
         </Panel>
+        <DeviceActivityPanel id={device.id} />
         <OpenPorts device={device} />
         <Panel title="Events" className="lg:col-span-2">
           <QueryView query={history}>

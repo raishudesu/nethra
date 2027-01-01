@@ -6,7 +6,7 @@ public enum TrustStatus { Unknown, Trusted, Untrusted }
 
 public enum DetectedType { Router, Phone, Computer, TV, Speaker, Printer, Camera, Console, Storage, SmartHome }
 
-public enum ScanType { Quick, Full, Services }
+public enum ScanType { Quick, Full, Services, SpeedTest }
 
 public enum ScanStatus { Pending, Running, Completed, Failed, Cancelled }
 

@@ -64,6 +64,29 @@ public sealed class AgentWorkerTests : IDisposable
         Assert.Equal("""[{"macAddress":"AA:BB:CC:DD:EE:01","ipAddress":"192.168.1.9","hostname":null,"discoverySources":["Arp","Icmp"],"advertised":{"name":"TV","model":null,"manufacturer":null,"services":["_airplay._tcp"]}}]""", results.GetProperty("devices").GetRawText());
         Assert.True(_api.Body("complete").GetProperty("succeeded").GetBoolean());
         Assert.Equal(ScanType.Full, _scanner.LastType);
+        Assert.Null(_scanner.LastSources);
+    }
+
+    [Fact]
+    public async Task Passes_the_chosen_sources_to_the_scanner()
+    {
+        _api.Jobs.Enqueue(Job(sources: """["Arp","Mdns"]"""));
+        await RunUntil(() => _api.Count("complete") == 1);
+
+        Assert.Equal([DiscoverySource.Arp, DiscoverySource.Mdns], _scanner.LastSources);
+    }
+
+    [Fact]
+    public async Task Measures_the_speed_and_submits_it()
+    {
+        _api.Jobs.Enqueue(Job(scanType: "SpeedTest"));
+        await RunUntil(() => _api.Count("complete") == 1);
+
+        var speed = _api.Body("speed");
+        Assert.Equal(["agentId", "attempt", "observedAt", "downloadMbps", "uploadMbps", "latencyMs"], speed.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(93.5, speed.GetProperty("downloadMbps").GetDouble());
+        Assert.True(_api.Body("complete").GetProperty("succeeded").GetBoolean());
+        Assert.Equal(0, _api.Count("results"));
     }
 
     [Fact]
@@ -240,8 +263,8 @@ public sealed class AgentWorkerTests : IDisposable
         Assert.True(condition(), "The expected state was not reached in time.");
     }
 
-    private static string Job(string subnet = "192.168.1.0/24", int timeoutSeconds = 180, string scanType = "Full", string target = "null") =>
-        $$"""{ "scanId": "{{ScanId}}", "scanType": "{{scanType}}", "subnet": "{{subnet}}", "attempt": 2, "timeoutSeconds": {{timeoutSeconds}}, "target": {{target}} }""";
+    private static string Job(string subnet = "192.168.1.0/24", int timeoutSeconds = 180, string scanType = "Full", string target = "null", string sources = "null") =>
+        $$"""{ "scanId": "{{ScanId}}", "scanType": "{{scanType}}", "subnet": "{{subnet}}", "attempt": 2, "timeoutSeconds": {{timeoutSeconds}}, "target": {{target}}, "sources": {{sources}} }""";
 
     private sealed record Request(string Action, string Uri, string? Key, string Body);
 
@@ -291,6 +314,7 @@ public sealed class AgentWorkerTests : IDisposable
         public volatile int Detections;
         public volatile int Scans;
         public ScanType LastType { get; private set; }
+        public IReadOnlyCollection<DiscoverySource>? LastSources { get; private set; }
         public ScanTarget? LastTarget { get; private set; }
         public Func<CancellationToken, Task> Scan { get; set; } = _ => Task.CompletedTask;
 
@@ -300,9 +324,11 @@ public sealed class AgentWorkerTests : IDisposable
             return Network ?? throw new NoUsableNetworkException("No connected adapter.");
         }
 
-        public async Task<IReadOnlyList<DiscoveredDevice>> ScanAsync(LocalNetwork network, ScanType type, CancellationToken cancellationToken)
+        public async Task<IReadOnlyList<DiscoveredDevice>> ScanAsync(
+            LocalNetwork network, ScanType type, IReadOnlyCollection<DiscoverySource>? sources, CancellationToken cancellationToken)
         {
             LastType = type;
+            LastSources = sources;
             await RunAsync(cancellationToken);
             return [new DiscoveredDevice("AA:BB:CC:DD:EE:01", "192.168.1.9", null, [DiscoverySource.Arp, DiscoverySource.Icmp], new Advertised("TV", null, null, ["_airplay._tcp"]))];
         }
@@ -312,6 +338,12 @@ public sealed class AgentWorkerTests : IDisposable
             LastTarget = target;
             await RunAsync(cancellationToken);
             return [22, 80];
+        }
+
+        public async Task<SpeedResult> MeasureSpeedAsync(CancellationToken cancellationToken)
+        {
+            await RunAsync(cancellationToken);
+            return new SpeedResult(93.5, 20, 12);
         }
 
         private async Task RunAsync(CancellationToken cancellationToken)

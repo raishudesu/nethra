@@ -7,7 +7,7 @@ import { useOverview } from "../overview/queries";
 import { useScans } from "./queries";
 import { ScanControls } from "./scan-controls";
 import { ScanDuration } from "./scan-duration";
-import { TargetDevice } from "./target-device";
+import { ScanLabel } from "./scan-label";
 
 const statusStyles: Record<ScanStatus, string> = {
   Pending: "text-warn",
@@ -59,7 +59,7 @@ export function ScansScreen() {
                         {scan.attempts > 1 && <span className="text-dim max-sm:block"> {scan.attempts} attempts</span>}
                       </td>
                       <td className="wrap-anywhere">
-                        {scan.scanType === "Services" ? <>Port inspection of <TargetDevice id={scan.targetDeviceId} /></> : scan.scanType}
+                        <ScanLabel scan={scan} />
                         <span className="block text-dim sm:hidden">{scan.trigger}</span>
                       </td>
                       <td className="max-sm:hidden">{scan.trigger}</td>

@@ -1,0 +1,19 @@
+# Database schema
+
+PostgreSQL, created by the EF Core migrations in `backend/src/Nethra.Infrastructure/Persistence/Migrations`, which the API applies when it starts. Ids are GUIDs made in code, and enums are stored as text.
+
+| Table | One row is | Notes |
+| --- | --- | --- |
+| `Networks` | A home network | One is active. Matched by gateway MAC address, else by subnet. |
+| `Agents` | A scanner agent | Unique by name |
+| `Devices` | A device on a network | Unique by network and MAC address. Holds the current state, the advertised data and the open ports. |
+| `DeviceAddresses` | A stay of a device on an IP address | Added, never overwritten |
+| `DeviceEvents` | Something that happened to a device | Discovered, online, offline, address or trust changed |
+| `Scans` | A scan, port inspection or speed test | Also the job queue. `IX_Scans_OneActivePerNetwork` allows one pending or running row for each network. |
+| `DeviceObservations` | A scan that found a device | Deleted after 30 days. A completed scan without a row for a device missed it. |
+| `SpeedTests` | The result of a speed test | Shares its key with the scan |
+| `Settings` | The settings | Always one row, filled from the environment at the first start |
+
+At one scan a minute, `DeviceObservations` grows by about 1,400 rows a day for each device that is always on, so by about 43,000 rows before the oldest are deleted.
+
+Every change of a scan except the claim locks its row first (`LockScanAsync`), so results, completion, cancellation and lease expiry cannot overlap.

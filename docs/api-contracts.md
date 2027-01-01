@@ -9,7 +9,7 @@ The shared contract between `backend/`, `scanner-agent/` and `frontend/`. If cod
 
 ## Scope and trust boundaries
 
-This version covers discover, identify and monitor (milestones 1 to 5 and 7 of `initial-plan.md`).
+This version covers discover, identify and monitor (the milestones of `initial-plan.md`), plus the speed test.
 
 Browsers reach everything through one origin. A Caddy proxy sends `/api/*` and `/hubs/*` to the API and the rest to the frontend, so the dashboard uses relative URLs and there is no CORS policy at all.
 
@@ -30,7 +30,7 @@ Agent endpoints (`/agents/*`) require the header `X-Agent-Key`, equal to `AGENT_
 | DeviceStatus | `Online`, `Offline` |
 | TrustStatus | `Unknown`, `Trusted`, `Untrusted` |
 | DetectedType | `Router`, `Phone`, `Computer`, `TV`, `Speaker`, `Printer`, `Camera`, `Console`, `Storage`, `SmartHome` |
-| ScanType | `Quick` (ARP only), `Full` (ARP, ICMP, hostname lookup, mDNS and SSDP), `Services` (open ports of one device) |
+| ScanType | `Quick` (ARP only), `Full` (ARP, ICMP, hostname lookup, mDNS and SSDP), `Services` (open ports of one device), `SpeedTest` (the internet connection of the agent PC) |
 | ScanStatus | `Pending`, `Running`, `Completed`, `Failed`, `Cancelled` |
 | ScanTrigger | `Scheduled`, `Manual` |
 | DiscoverySource | `Arp`, `Icmp`, `Mdns`, `Ssdp` |
@@ -67,6 +67,26 @@ At most 10 failed attempts are allowed per minute, counted for all clients toget
 
 `network` and `agent` are null until an agent registers. `activeScan` is a Scan or null. `recentEvents` holds the latest 20 DeviceEvent items. `unknownDevices` counts devices with trust status `Unknown`. An agent is connected when its last heartbeat is under 30 seconds old. Counts, device lists and scan lists cover the active network only.
 
+### GET /activity
+
+24 items, one for each hour, oldest first: `{ "start": "...", "scans": 60, "devices": 18 }`. `scans` counts completed quick and full scans, `devices` the different devices they found. With 0 scans, nothing is known about that hour.
+
+### Settings
+
+| Method | Path | Body | Returns |
+| --- | --- | --- | --- |
+| GET | `/settings` | | `Settings` |
+| PUT | `/settings` | `Settings`, complete | `Settings`; 400 if a value is missing or out of range |
+
+`Settings`: `{ "quickScanSeconds": 60, "fullScanSeconds": 300, "offlineThreshold": 3, "serviceInspectionEnabled": false }`. The intervals are from 10 to 86400, the threshold from 1 to 100. The environment variables only fill these at the first start. Changes apply at once.
+
+### Speed tests
+
+| Method | Path | Body | Returns |
+| --- | --- | --- | --- |
+| POST | `/speed-tests` | | 201 `Scan` of type `SpeedTest`; 409 if a scan is already active or no network is registered |
+| GET | `/speed-tests` | | `{ "scanId", "measuredAt", "downloadMbps", "uploadMbps", "latencyMs" }[]`, newest first, at most 100 |
+
 ### Devices
 
 | Method | Path | Body | Returns |
@@ -76,6 +96,7 @@ At most 10 failed attempts are allowed per minute, counted for all clients toget
 | PATCH | `/devices/{id}` | `{ "friendlyName": "TV", "deviceType": "TV" }` | `DeviceDetail` |
 | PUT | `/devices/{id}/trust` | `{ "trustStatus": "Trusted" }` | `DeviceDetail` |
 | GET | `/devices/{id}/history` | | `DeviceEvent[]`, newest first, at most 200 |
+| GET | `/devices/{id}/activity` | | 168 items, one for each hour, oldest first: `{ "start": "...", "scans": 60, "seen": 58 }`. Leaves out scans from before the device was found. |
 | GET | `/devices/{id}/services` | | `{ "inspectedAt": null, "services": [{ "port": 22, "protocol": "Tcp", "serviceName": "SSH" }] }` |
 | POST | `/devices/{id}/services/inspect` | | 201 `Scan` of type `Services`; 409 if inspection is disabled, a scan is active, or the device is offline |
 
@@ -86,7 +107,7 @@ PATCH: an absent property is left alone; null or a blank string clears it. `frie
   "id": "guid", "macAddress": "AA:BB:CC:DD:EE:FF", "isRandomizedMac": false,
   "ipAddress": "192.168.1.105", "hostname": "android-device", "friendlyName": null,
   "manufacturer": "Example Manufacturer", "deviceType": null, "isGateway": false,
-  "advertisedName": "Living Room TV", "model": "Chromecast", "detectedType": "TV",
+  "advertisedName": "Living Room TV", "model": "Chromecast", "detectedType": "TV", "openTcpPorts": [8009],
   "status": "Online", "trustStatus": "Unknown",
   "firstSeenAt": "...", "lastSeenAt": "..."
 }
@@ -102,12 +123,12 @@ PATCH: an absent property is left alone; null or a blank string clears it. `frie
 
 | Method | Path | Body | Returns |
 | --- | --- | --- | --- |
-| POST | `/scans` | `{ "scanType": "Full" }` | 201 `Scan`; 400 for `Services`; 409 if a scan is already active or no network is registered |
+| POST | `/scans` | `{ "scanType": "Full", "sources": ["Icmp", "Mdns"] }` | 201 `Scan`; 400 for `Services` and `SpeedTest`, or for `sources` with `Quick`; 409 if a scan is already active or no network is registered |
 | GET | `/scans` | | `Scan[]`, newest first, at most 100 |
 | GET | `/scans/{id}` | | `Scan` |
 | POST | `/scans/{id}/cancel` | | `Scan`; 409 if already finished |
 
-`Scan`: `{ "id", "scanType", "trigger", "status", "createdAt", "startedAt", "completedAt", "deviceCount", "attempts", "error", "targetDeviceId" }`. `targetDeviceId` is set only for `Services` scans, whose `deviceCount` is null. `startedAt`, `completedAt`, `deviceCount` and `error` can be null.
+`Scan`: `{ "id", "scanType", "trigger", "status", "createdAt", "startedAt", "completedAt", "deviceCount", "attempts", "error", "targetDeviceId", "sources" }`. `targetDeviceId` is set only for `Services` scans, whose `deviceCount` is null, as it is for `SpeedTest`. `sources` is optional in the request and chooses what a full scan uses besides the hostname lookup; ARP is always added. Null means everything. `startedAt`, `completedAt`, `deviceCount` and `error` can be null.
 
 ## Agent endpoints
 
@@ -132,7 +153,7 @@ Returns `{ "cancelCurrentScan": false }`. When `currentScanId` is set, this rene
 Polled every 3 seconds. Atomically claims the oldest pending scan for the agent's network. Returns 204 when there is none, else 200:
 
 ```json
-{ "scanId": "guid", "scanType": "Full", "subnet": "192.168.1.0/24", "attempt": 1, "timeoutSeconds": 180, "target": null }
+{ "scanId": "guid", "scanType": "Full", "subnet": "192.168.1.0/24", "attempt": 1, "timeoutSeconds": 180, "target": null, "sources": null }
 ```
 
 For a `Services` scan, `target` is `{ "ipAddress": "192.168.1.20", "macAddress": "AA:BB:CC:DD:EE:FF" }`.
@@ -157,6 +178,10 @@ Returns 204. At most 1024 devices. Every IP must be inside the network subnet. `
 
 Results of a `Services` scan. Body: `{ "agentId": "guid", "attempt": 1, "observedAt": "...", "macAddress": "AA:BB:CC:DD:EE:FF", "openTcpPorts": [22, 80] }`. Returns 204, with the same repeat and 409 rules as `/results`. The MAC must be that of the target. Each results endpoint returns 409 for a scan of the other kind.
 
+### POST /agents/jobs/{scanId}/speed
+
+Result of a `SpeedTest` scan. Body: `{ "agentId": "guid", "attempt": 1, "observedAt": "...", "downloadMbps": 93.5, "uploadMbps": 20.1, "latencyMs": 12.4 }`. Returns 204, with the same repeat and 409 rules as `/results`.
+
 ### POST /agents/jobs/{scanId}/complete
 
 Body: `{ "agentId": "guid", "attempt": 1, "succeeded": true, "error": null }`. Returns 204, also when repeated. Success without stored results returns 409. A failure is retried until 3 attempts have been made, then the scan is `Failed`.
@@ -166,17 +191,18 @@ Body: `{ "agentId": "guid", "attempt": 1, "succeeded": true, "error": null }`. R
 - The API resolves `manufacturer` from the IEEE OUI list, which has no entry for randomized (locally administered) MACs.
 - A device is identified by network and MAC address. Randomized MACs are flagged, not merged by guesswork.
 - An IP change adds an address row and never overwrites one.
-- Only a successfully completed scan counts as a cycle. A device missing from 3 consecutive cycles becomes `Offline`. Being seen resets the count and makes it `Online`.
+- Only a successfully completed scan counts as a cycle. A device missing from `offlineThreshold` consecutive cycles becomes `Offline`. Being seen resets the count and makes it `Online`.
 - A lease lasts 60 seconds and heartbeats renew it. An expired lease counts as a failed attempt.
 - One active (`Pending` or `Running`) scan per network, enforced by the database.
-- Scheduled scans: quick every 60 seconds, full every 5 minutes, only while the agent is connected. Both are configurable.
-
+- Scheduled scans: quick every 60 seconds, full every 5 minutes, only while the agent is connected. Both are settings. A full scan with chosen `sources` counts as a quick one for the schedule.
+- Each device that a scan finds is stored as an observation and kept for 30 days. The activity endpoints are made from these.
 - `manufacturer` falls back to the advertised manufacturer when the OUI list has none, also for randomized MACs.
 - Advertised data is only collected by full scans. A null or missing value never erases a stored one.
 - The API infers `detectedType` from evidence (gateway flag, advertised services and model, open ports, manufacturer). It stays null when the evidence is weak. The reason names the evidence.
-- Service inspection is off unless `SERVICE_INSPECTION_ENABLED=true`. It runs only when a user asks for it, on one known device. The agent tries TCP connections to a short fixed port list built into the agent, sends no data, and checks by ARP before and after that the address still belongs to the target MAC; otherwise it fails the job. New results replace the old ones.
+- Service inspection is off unless `serviceInspectionEnabled` is set. It runs only when a user asks for it, on one known device. The agent tries TCP connections to a short fixed port list built into the agent, sends no data, and checks by ARP before and after that the address still belongs to the target MAC; otherwise it fails the job. New results replace the old ones.
 - `serviceName` is the usual use of the port number, not a verified identification. It can be null.
-- `Services` scans do not count as cycles, do not touch online state, and do not count towards the schedule.
+- A speed test runs only when a user asks for it. The agent exchanges test data with `speed.cloudflare.com`, which therefore sees the public IP address of the network.
+- `Services` and `SpeedTest` scans do not count as cycles, do not touch online state, and do not count towards the schedule.
 
 ## Real time
 

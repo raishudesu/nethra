@@ -12,10 +12,15 @@ public interface INetworkScanner
     /// <summary>Finds the current network, or throws <see cref="NoUsableNetworkException"/>.</summary>
     LocalNetwork Detect();
 
-    Task<IReadOnlyList<DiscoveredDevice>> ScanAsync(LocalNetwork network, ScanType type, CancellationToken cancellationToken);
+    /// <param name="sources">What a full scan uses besides ARP and the hostname lookup. Null means everything.</param>
+    Task<IReadOnlyList<DiscoveredDevice>> ScanAsync(
+        LocalNetwork network, ScanType type, IReadOnlyCollection<DiscoverySource>? sources, CancellationToken cancellationToken);
 
     /// <summary>Returns the open TCP ports of one device, or throws when the address is not, or no longer, that device.</summary>
     Task<IReadOnlyList<int>> InspectAsync(LocalNetwork network, ScanTarget target, CancellationToken cancellationToken);
+
+    /// <summary>Measures the internet connection of this PC.</summary>
+    Task<SpeedResult> MeasureSpeedAsync(CancellationToken cancellationToken);
 }
 
 public sealed class NetworkScanner : INetworkScanner, IDisposable
@@ -52,7 +57,8 @@ public sealed class NetworkScanner : INetworkScanner, IDisposable
         return network;
     }
 
-    public async Task<IReadOnlyList<DiscoveredDevice>> ScanAsync(LocalNetwork network, ScanType type, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<DiscoveredDevice>> ScanAsync(
+        LocalNetwork network, ScanType type, IReadOnlyCollection<DiscoverySource>? sources, CancellationToken cancellationToken)
     {
         var clock = Stopwatch.StartNew();
         var hosts = NetworkSelection.Hosts(network.Subnet);
@@ -67,10 +73,11 @@ public sealed class NetworkScanner : INetworkScanner, IDisposable
         if (type == ScanType.Quick)
             return Merge(macs, [], new Dictionary<IPAddress, string>(), new Dictionary<IPAddress, MdnsDevice>(), new Dictionary<IPAddress, Advertised?>());
 
-        var pings = PingSweepAsync(hosts, cancellationToken);
+        bool Uses(DiscoverySource source) => sources?.Contains(source) ?? true;
+        var pings = PingSweepAsync(Uses(DiscoverySource.Icmp) ? hosts : [], cancellationToken);
         var names = LookUpHostnamesAsync([.. macs.Keys], cancellationToken);
-        var mdnsAnswers = OptionalAsync("mDNS", MdnsDiscovery.RunAsync(network, MdnsDiscovery.Group, cancellationToken), cancellationToken);
-        var ssdpAnswers = OptionalAsync("SSDP", SsdpDiscovery.RunAsync(network, SsdpDiscovery.Group, cancellationToken), cancellationToken);
+        var mdnsAnswers = OptionalAsync("mDNS", !Uses(DiscoverySource.Mdns) ? Nothing<MdnsDevice>() : MdnsDiscovery.RunAsync(network, MdnsDiscovery.Group, cancellationToken), cancellationToken);
+        var ssdpAnswers = OptionalAsync("SSDP", !Uses(DiscoverySource.Ssdp) ? Nothing<Advertised?>() : SsdpDiscovery.RunAsync(network, SsdpDiscovery.Group, cancellationToken), cancellationToken);
         await Task.WhenAll(pings, names, mdnsAnswers, ssdpAnswers);
         var (responders, hostnames, mdns, ssdp) = (await pings, await names, await mdnsAnswers, await ssdpAnswers);
 
@@ -90,6 +97,15 @@ public sealed class NetworkScanner : INetworkScanner, IDisposable
     public Task<IReadOnlyList<int>> InspectAsync(LocalNetwork network, ScanTarget target, CancellationToken cancellationToken) =>
         ServiceInspection.RunAsync(network, target, address => WindowsNetwork.ResolveMac(address, network.Address),
             (endpoint, token) => ServiceInspection.IsOpenAsync(network.Address, endpoint, token), cancellationToken);
+
+    public async Task<SpeedResult> MeasureSpeedAsync(CancellationToken cancellationToken)
+    {
+        using var handler = new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(10) };
+        return await SpeedTest.RunAsync(handler, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(6), cancellationToken);
+    }
+
+    private static Task<IReadOnlyDictionary<IPAddress, T>> Nothing<T>() =>
+        Task.FromResult<IReadOnlyDictionary<IPAddress, T>>(new Dictionary<IPAddress, T>());
 
     internal static IReadOnlyList<DiscoveredDevice> Merge(
         IReadOnlyDictionary<IPAddress, string> macs, IReadOnlyCollection<IPAddress> pingResponders, IReadOnlyDictionary<IPAddress, string> hostnames,

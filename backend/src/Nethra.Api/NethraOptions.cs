@@ -19,6 +19,7 @@ public class NethraOptions
     /// <summary>The directory of the keys that encrypt the session cookie. Empty means the default of the platform.</summary>
     public string? DataProtectionPath { get; set; }
 
+    // These three only fill the settings in the database at the first start. After that the dashboard changes them.
     [Range(10, 86400)]
     public int QuickScanSeconds { get; set; }
 

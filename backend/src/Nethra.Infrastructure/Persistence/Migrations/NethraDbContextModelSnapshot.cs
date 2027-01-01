@@ -183,6 +183,26 @@ namespace Nethra.Infrastructure.Persistence.Migrations
                     b.ToTable("DeviceEvents");
                 });
 
+            modelBuilder.Entity("Nethra.Domain.Entities.DeviceObservation", b =>
+                {
+                    b.Property<Guid>("ScanId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ObservedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("ScanId", "DeviceId");
+
+                    b.HasIndex("DeviceId");
+
+                    b.HasIndex("ObservedAt");
+
+                    b.ToTable("DeviceObservations");
+                });
+
             modelBuilder.Entity("Nethra.Domain.Entities.Network", b =>
                 {
                     b.Property<Guid>("Id")
@@ -253,6 +273,9 @@ namespace Nethra.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.PrimitiveCollection<int[]>("Sources")
+                        .HasColumnType("integer[]");
+
                     b.Property<DateTimeOffset?>("StartedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -278,6 +301,50 @@ namespace Nethra.Infrastructure.Persistence.Migrations
                         .HasFilter("\"Status\" IN ('Pending', 'Running')");
 
                     b.ToTable("Scans");
+                });
+
+            modelBuilder.Entity("Nethra.Domain.Entities.Settings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("FullScanSeconds")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("OfflineThreshold")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("QuickScanSeconds")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("ServiceInspectionEnabled")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Settings");
+                });
+
+            modelBuilder.Entity("Nethra.Domain.Entities.SpeedTest", b =>
+                {
+                    b.Property<Guid>("ScanId")
+                        .HasColumnType("uuid");
+
+                    b.Property<double>("DownloadMbps")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("LatencyMs")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTimeOffset>("MeasuredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<double>("UploadMbps")
+                        .HasColumnType("double precision");
+
+                    b.HasKey("ScanId");
+
+                    b.ToTable("SpeedTests");
                 });
 
             modelBuilder.Entity("Nethra.Domain.Entities.Agent", b =>
@@ -318,6 +385,21 @@ namespace Nethra.Infrastructure.Persistence.Migrations
                     b.Navigation("Device");
                 });
 
+            modelBuilder.Entity("Nethra.Domain.Entities.DeviceObservation", b =>
+                {
+                    b.HasOne("Nethra.Domain.Entities.Device", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Nethra.Domain.Entities.Scan", null)
+                        .WithMany()
+                        .HasForeignKey("ScanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Nethra.Domain.Entities.Scan", b =>
                 {
                     b.HasOne("Nethra.Domain.Entities.Network", null)
@@ -330,6 +412,15 @@ namespace Nethra.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("TargetDeviceId")
                         .OnDelete(DeleteBehavior.Cascade);
+                });
+
+            modelBuilder.Entity("Nethra.Domain.Entities.SpeedTest", b =>
+                {
+                    b.HasOne("Nethra.Domain.Entities.Scan", null)
+                        .WithOne()
+                        .HasForeignKey("Nethra.Domain.Entities.SpeedTest", "ScanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Nethra.Domain.Entities.Device", b =>

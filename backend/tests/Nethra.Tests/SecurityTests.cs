@@ -32,7 +32,7 @@ public sealed class SecurityTests(PostgresFixture postgres) : IAsyncDisposable
 
         Assert.Equal(anonymous, endpoints.Where(e => e.Metadata.GetMetadata<IAllowAnonymous>() is not null).Select(Path).Order());
         Assert.Contains(endpoints, e => Path(e) == "/hubs/network");
-        Assert.Equal(6, endpoints.Count(IsAgent));
+        Assert.Equal(7, endpoints.Count(IsAgent));
         foreach (var endpoint in endpoints.Where(e => !anonymous.Contains(Path(e))))
         {
             var policies = endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Select(a => a.Policy);

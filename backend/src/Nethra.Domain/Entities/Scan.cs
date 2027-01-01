@@ -12,6 +12,9 @@ public class Scan
 
     /// <summary>The device to inspect. Set only for a services scan.</summary>
     public Guid? TargetDeviceId { get; init; }
+
+    /// <summary>What a full scan uses besides the hostname lookup. Null means everything.</summary>
+    public List<DiscoverySource>? Sources { get; init; }
     public ScanStatus Status { get; private set; }
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset? StartedAt { get; private set; }
@@ -26,6 +29,9 @@ public class Scan
 
     /// <summary>The attempt whose results are stored, if any.</summary>
     public int? ResultsAttempt { get; private set; }
+
+    /// <summary>Whether it looks for all devices. Other types say nothing about which devices are present.</summary>
+    public bool IsDiscovery => ScanType is ScanType.Quick or ScanType.Full;
 
     public bool IsActive => Status is ScanStatus.Pending or ScanStatus.Running;
 

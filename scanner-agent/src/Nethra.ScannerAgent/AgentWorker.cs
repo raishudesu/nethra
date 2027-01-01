@@ -141,6 +141,8 @@ public sealed class AgentWorker(NethraApi api, INetworkScanner scanner, ILogger<
                     return await InspectAsync(target);
                 case "Services":
                     return "The API sent no target for the port check.";
+                case "SpeedTest":
+                    return await MeasureSpeedAsync();
                 default:
                     return $"This agent does not know the scan type '{job.ScanType}'. It may be older than the API.";
             }
@@ -161,7 +163,7 @@ public sealed class AgentWorker(NethraApi api, INetworkScanner scanner, ILogger<
 
         async Task<string?> DiscoverAsync(ScanType type)
         {
-            var devices = await scanner.ScanAsync(network, type, limit.Token);
+            var devices = await scanner.ScanAsync(network, type, job.Sources, limit.Token);
             return await SubmitAsync($"{devices.Count} devices", (observedAt, token) => api.SubmitResultsAsync(registration.AgentId, job, observedAt, devices, token));
         }
 
@@ -169,6 +171,12 @@ public sealed class AgentWorker(NethraApi api, INetworkScanner scanner, ILogger<
         {
             var ports = await scanner.InspectAsync(network, target, limit.Token);
             return await SubmitAsync($"{ports.Count} open ports", (observedAt, token) => api.SubmitServicesAsync(registration.AgentId, job, observedAt, target.MacAddress, ports, token));
+        }
+
+        async Task<string?> MeasureSpeedAsync()
+        {
+            var speed = await scanner.MeasureSpeedAsync(limit.Token);
+            return await SubmitAsync($"{speed.DownloadMbps:F0} Mbps down, {speed.UploadMbps:F0} Mbps up", (observedAt, token) => api.SubmitSpeedAsync(registration.AgentId, job, observedAt, speed, token));
         }
 
         async Task<string?> SubmitAsync(string summary, Func<DateTime, CancellationToken, Task> submit)
