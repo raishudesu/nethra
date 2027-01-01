@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Empty, ErrorText, Panel, QueryView, Time } from "@/components/ui";
 import type { Overview } from "@/lib/types";
 import { useOverview } from "../overview/queries";
@@ -29,7 +30,7 @@ function Start({ overview: { activeScan, agent, network } }: { overview: Overvie
               : "The agent is disconnected. A test waits until it is back."}
       </p>
       <p className="mt-2 max-w-prose text-dim">
-        The PC with the scanner agent exchanges test data with speed.cloudflare.com, so Cloudflare sees your public IP address. Nethra never starts a test by itself.
+        The PC with the scanner agent exchanges test data with speed.cloudflare.com, so Cloudflare sees your public IP address. You can let Nethra start tests by itself in the <Link href="/settings" className="link">settings</Link>.
       </p>
       <div role="status">
         {last?.status === "Failed" && <p className="mt-2 text-bad wrap-anywhere">The last test failed. {last.error}</p>}
@@ -64,7 +65,7 @@ export function SpeedTestScreen() {
               <tbody>
                 {list.map((test) => (
                   <tr key={test.scanId}>
-                    <td><Time iso={test.measuredAt} /></td>
+                    <td><Time iso={test.measuredAt} />{test.trigger === "Scheduled" && <span className="text-dim"> Scheduled</span>}</td>
                     <td className="text-right font-mono">{format(test.downloadMbps)}</td>
                     <td className="text-right font-mono">{format(test.uploadMbps)}</td>
                     <td className="text-right font-mono">{format(test.latencyMs)}</td>

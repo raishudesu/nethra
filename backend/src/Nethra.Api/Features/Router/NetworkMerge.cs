@@ -30,7 +30,9 @@ public static class NetworkMerge
             UPDATE "Devices" old SET
                 "FriendlyName" = COALESCE(old."FriendlyName", new."FriendlyName"),
                 "DeviceType" = COALESCE(old."DeviceType", new."DeviceType"),
-                "TrustStatus" = CASE WHEN old."TrustStatus" = 'Unknown' THEN new."TrustStatus" ELSE old."TrustStatus" END
+                "TrustStatus" = CASE WHEN old."TrustStatus" = 'Unknown' THEN new."TrustStatus" ELSE old."TrustStatus" END,
+                "Note" = CASE WHEN old."Note" = new."Note" THEN old."Note" ELSE NULLIF(concat_ws(E'\n\n', old."Note", new."Note"), '') END,
+                "Tags" = old."Tags" || ARRAY(SELECT t FROM unnest(new."Tags") t WHERE lower(t) NOT IN (SELECT lower(o) FROM unnest(old."Tags") o))
             FROM "Devices" new WHERE old."NetworkId" = {into} AND new."NetworkId" = {from.Id} AND old."MacAddress" = new."MacAddress"
             """, ct);
         (string Table, string Column)[] references =

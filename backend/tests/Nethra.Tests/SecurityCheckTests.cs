@@ -218,12 +218,12 @@ public sealed class SecurityCheckTests(PostgresFixture postgres) : IAsyncLifetim
     {
         var home = await NetworkIdAsync();
         await _app.ScanAsync([(OldRouter, "192.168.1.1"), .. Home.Take(2)]);
-        await EditAsync(NethraApp.Laptop, "Work laptop");
+        await EditAsync(NethraApp.Laptop, "Work laptop", "Old note", "Work", "Desk");
         await _app.RegisterAsync("192.168.1.0/24", gatewayMac: NewRouter);
         await _app.ScanAsync([(NewRouter, "192.168.1.1"), .. Home.Take(2)]);
         await _app.ScanAsync([(NewRouter, "192.168.1.1"), .. Home.Take(3)]);
-        await EditAsync(NethraApp.Laptop, "Other name");
-        await EditAsync(NethraApp.Phone, "My phone");
+        await EditAsync(NethraApp.Laptop, "Other name", "New note", "desk", "Upstairs");
+        await EditAsync(NethraApp.Phone, "My phone", "Same", "Mine");
         await InspectAsync(NethraApp.Laptop, 80);
 
         Assert.Equal(HttpStatusCode.NotFound, (await JoinAsync(Guid.NewGuid().ToString())).StatusCode);
@@ -236,8 +236,14 @@ public sealed class SecurityCheckTests(PostgresFixture postgres) : IAsyncLifetim
         Assert.True((bool)router["isAccepted"]!);
         Assert.Empty(router["earlierNetworks"]!.AsArray());
         Assert.Equal(5, (await _app.GetAsync("/devices")).AsArray().Count);
-        Assert.Equal("Work laptop", (string?)(await _app.GetDeviceAsync(NethraApp.Laptop))["friendlyName"]);
-        Assert.Equal("My phone", (string?)(await _app.GetDeviceAsync(NethraApp.Phone))["friendlyName"]);
+        var laptop = await _app.GetDeviceAsync(NethraApp.Laptop);
+        Assert.Equal("Work laptop", (string?)laptop["friendlyName"]);
+        Assert.Equal("Old note\n\nNew note", (string?)laptop["note"]);
+        Assert.Equal("""["Work","Desk","Upstairs"]""", laptop["tags"]!.ToJsonString());
+        var phone = await _app.GetDeviceAsync(NethraApp.Phone);
+        Assert.Equal("My phone", (string?)phone["friendlyName"]);
+        Assert.Equal("Same", (string?)phone["note"]);
+        Assert.Null((await _app.GetDeviceAsync(OldRouter))["note"]);
         Assert.Equal(["Discovered 192.168.1.4", "Discovered 192.168.1.4"], await _app.GetHistoryAsync(NethraApp.Laptop));
         Assert.Equal(4, (await _app.GetAsync("/scans")).AsArray().Count);
 
@@ -293,8 +299,8 @@ public sealed class SecurityCheckTests(PostgresFixture postgres) : IAsyncLifetim
 
     private Task<HttpResponseMessage> JoinAsync(string networkId) => _app.Web.PostAsJsonAsync("/api/v1/router/join", new { networkId });
 
-    private async Task EditAsync(string mac, string friendlyName) =>
-        (await _app.Web.PatchAsJsonAsync($"/api/v1/devices/{(await _app.GetDeviceAsync(mac))["id"]}", new { friendlyName })).EnsureSuccessStatusCode();
+    private async Task EditAsync(string mac, string friendlyName, string? note = null, params string[] tags) =>
+        (await _app.Web.PatchAsJsonAsync($"/api/v1/devices/{(await _app.GetDeviceAsync(mac))["id"]}", new { friendlyName, note, tags })).EnsureSuccessStatusCode();
 
     private async Task SendSampleAsync() => Assert.Equal(HttpStatusCode.NoContent, (await _app.Agent.PostAsJsonAsync("/api/v1/agents/connection", new
     {

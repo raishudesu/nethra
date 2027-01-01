@@ -5,7 +5,7 @@ namespace Nethra.ScannerAgent;
 
 public sealed record SpeedResult(double DownloadMbps, double UploadMbps, double LatencyMs);
 
-/// <summary>Measures the internet connection against the public speed test servers of Cloudflare. Runs only when a user asks for it.</summary>
+/// <summary>Measures the internet connection against the public speed test servers of Cloudflare. Runs when a user asks for it, or on the schedule that the user turned on.</summary>
 public static class SpeedTest
 {
     private const string Server = "https://speed.cloudflare.com/";

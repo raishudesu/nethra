@@ -26,7 +26,7 @@ Scanner agent -> home network, and speed.cloudflare.com for a speed test, and 1.
 4. A failure or an expired lease puts the scan back, up to 3 attempts.
 5. After each change the API sends `changed` over SignalR, and the dashboards load their data again.
 
-Port inspections and speed tests use the same queue, so they never overlap with a scan. They do not count as scans that missed a device.
+Port inspections and speed tests use the same queue, so they never overlap with a scan. They do not count as scans that missed a device. `NetworkMonitor` also schedules speed tests when the user turned that on.
 
 A network is recognized by the MAC address of its router, because many homes use the same subnet. A new router therefore looks like another place at first. The devices of a scan decide: a different router in a scan of the same network, or at least 3 known devices in the first scan of a new one, mean the same home. Then the network keeps its devices and history, and the user gets an alert. With fewer known devices, the user decides on the Security page.
 

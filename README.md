@@ -166,9 +166,13 @@ Windows 11 treats the list of networks as location data. If the page says that W
 
 It needs the scanner agent of this version.
 
+## Notes, tags and export
+
+On the page of a device you can add a note and up to 10 tags. The device list can be filtered by tag, and its search also looks in the notes. "Export shown as CSV" saves the devices that the list shows, so all of them without a filter. In cells that start like a formula, or have one after a semicolon or line break, an apostrophe is added, so that a spreadsheet does not run what a device put in its name.
+
 ## Speed test
 
-The Speed test page measures the internet connection of the PC that runs the scanner agent. It runs only when you start it, and can use several hundred megabytes on a fast line. The test data goes to and from `speed.cloudflare.com`, so Cloudflare sees your public IP address.
+The Speed test page measures the internet connection of the PC that runs the scanner agent. It runs when you start it. On the Settings page you can also let it run every 6 hours, 12 hours, day or week. That is off by default, because a test uses about 1 MB for each Mbps of download speed and the same for upload: about 200 MB on a line with 100 Mbps in both directions, or 6 GB a month with a test every day. The test data goes to and from `speed.cloudflare.com`, so Cloudflare sees your public IP address.
 
 After an upgrade, also update the scanner agent. An older agent fails every speed test, and ignores the options of a full scan.
 
@@ -198,4 +202,4 @@ cd ../frontend; pnpm install; pnpm test; pnpm lint; pnpm typecheck
 - A sleeping device can miss a scan. It is shown as offline after 3 missed scans in a row, or the number you choose under Settings.
 - Names and models are only known for devices that announce them over mDNS or SSDP. Any device can announce a false name.
 - The topology page shows which devices share the network with the router. A scan cannot see switches, access points or cables.
-- Which scan found which device, connection measurements and outages are kept for 30 days. Old scans, events, alerts and speed tests are never deleted.
+- Which scan found which device, connection measurements and outages are kept for 30 days. Scans and device events are kept for a year, or for the time you choose under Settings, which can be for ever. Devices, notes, alerts and speed tests are never deleted.

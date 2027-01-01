@@ -11,6 +11,8 @@ public class Device
     public string? Hostname { get; set; }
     public string? FriendlyName { get; set; }
     public string? DeviceType { get; set; }
+    public string? Note { get; set; }
+    public List<string> Tags { get; set; } = [];
     public string? AdvertisedName { get; private set; }
     public string? Model { get; private set; }
     public string? AdvertisedManufacturer { get; private set; }

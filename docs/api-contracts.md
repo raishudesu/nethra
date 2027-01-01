@@ -98,7 +98,7 @@ At most 10 failed attempts are allowed per minute, counted for all clients toget
 | GET | `/settings` | | `Settings` |
 | PUT | `/settings` | `Settings`, complete | `Settings`; 400 if a value is missing or out of range |
 
-`Settings`: `{ "quickScanSeconds": 60, "fullScanSeconds": 300, "offlineThreshold": 3, "goneAfterHours": 24, "serviceInspectionEnabled": false, "connectionMonitorEnabled": true }`. The intervals are from 10 to 86400, the threshold from 1 to 100, and `goneAfterHours` from 0 (never) to 8760. The environment variables only fill these at the first start. Changes apply at once.
+`Settings`: `{ "quickScanSeconds": 60, "fullScanSeconds": 300, "offlineThreshold": 3, "goneAfterHours": 24, "serviceInspectionEnabled": false, "connectionMonitorEnabled": true, "speedTestHours": 0, "historyDays": 365 }`. The intervals are from 10 to 86400, the threshold from 1 to 100, and `goneAfterHours` from 0 (never) to 8760. `speedTestHours` is 0 (never), 6, 12, 24 or 168, and `historyDays` is 0 (keep everything), 90, 180 or 365. The environment variables only fill these at the first start. Changes apply at once.
 
 ### Alerts
 
@@ -141,7 +141,7 @@ At most 10 failed attempts are allowed per minute, counted for all clients toget
 | Method | Path | Body | Returns |
 | --- | --- | --- | --- |
 | POST | `/speed-tests` | | 201 `Scan` of type `SpeedTest`; 409 if a scan is already active or no network is registered |
-| GET | `/speed-tests` | | `{ "scanId", "measuredAt", "downloadMbps", "uploadMbps", "latencyMs" }[]`, newest first, at most 100 |
+| GET | `/speed-tests` | | `{ "scanId", "measuredAt", "downloadMbps", "uploadMbps", "latencyMs", "trigger" }[]`, newest first, at most 100 |
 
 ### Tools
 
@@ -188,20 +188,21 @@ An IPv4 address must be written as four decimal numbers, and be public or in the
 | --- | --- | --- | --- |
 | GET | `/devices` | | `Device[]`, not paged. `GET /devices?trust=Unknown` filters. |
 | GET | `/devices/{id}` | | `DeviceDetail` |
-| PATCH | `/devices/{id}` | `{ "friendlyName": "TV", "deviceType": "TV" }` | `DeviceDetail` |
+| PATCH | `/devices/{id}` | `{ "friendlyName": "TV", "deviceType": "TV", "note": "...", "tags": ["Work"] }` | `DeviceDetail` |
 | PUT | `/devices/{id}/trust` | `{ "trustStatus": "Trusted" }` | `DeviceDetail` |
 | GET | `/devices/{id}/history` | | `DeviceEvent[]`, newest first, at most 200 |
 | GET | `/devices/{id}/activity` | | 168 items, one for each hour, oldest first: `{ "start": "...", "scans": 60, "seen": 58 }`. Leaves out scans from before the device was found. |
 | GET | `/devices/{id}/services` | | `{ "inspectedAt": null, "services": [{ "port": 22, "protocol": "Tcp", "serviceName": "SSH" }] }` |
 | POST | `/devices/{id}/services/inspect` | | 201 `Scan` of type `Services`; 409 if inspection is disabled, a scan is active, or the device is offline |
 
-PATCH: an absent property is left alone; null or a blank string clears it. `friendlyName` is at most 100 characters and `deviceType` at most 50.
+PATCH: an absent property is left alone; null or a blank string clears it. `friendlyName` is at most 100 characters `deviceType` at most 50 and `note` at most 1000. `tags` replaces all tags of the device; null or an empty list clears them. At most 10 tags of at most 30 characters, without commas and control characters. A tag that differs from another only in case is dropped.
 
 ```json
 {
   "id": "guid", "macAddress": "AA:BB:CC:DD:EE:FF", "isRandomizedMac": false,
   "ipAddress": "192.168.1.105", "hostname": "android-device", "friendlyName": null,
   "manufacturer": "Example Manufacturer", "deviceType": null, "isGateway": false,
+  "note": null, "tags": ["Work"],
   "advertisedName": "Living Room TV", "model": "Chromecast", "detectedType": "TV", "openTcpPorts": [8009],
   "status": "Online", "trustStatus": "Unknown",
   "firstSeenAt": "...", "lastSeenAt": "..."
@@ -322,12 +323,13 @@ Body: `{ "agentId": "guid", "attempt": 1, "succeeded": true, "error": null }`. R
 - The API infers `detectedType` from evidence (gateway flag, advertised services and model, open ports, manufacturer). It stays null when the evidence is weak. The reason names the evidence.
 - Service inspection is off unless `serviceInspectionEnabled` is set. It runs only when a user asks for it, on one known device. The agent tries TCP connections to a short fixed port list built into the agent, sends no data, and checks by ARP before and after that the address still belongs to the target MAC; otherwise it fails the job. New results replace the old ones.
 - `serviceName` is the usual use of the port number, not a verified identification. It can be null.
-- A speed test runs only when a user asks for it. The agent exchanges test data with `speed.cloudflare.com`, which therefore sees the public IP address of the network.
+- A speed test runs when a user asks for it, or every `speedTestHours`. The schedule counts from the latest speed test, whether it was manual, failed or cancelled, so a test that fails waits for the next turn after its 3 attempts, and time in which the PC was off is made up by one test at most. A full scan that is due goes first. The agent exchanges test data with `speed.cloudflare.com`, which therefore sees the public IP address of the network.
 - `Services` and `SpeedTest` scans do not count as cycles, do not touch online state, and do not count towards the schedule.
 
 - A sample fails as `Dns` when only DNS gave no answer, as `Internet` when `1.1.1.1` gave none, and as `Router` when the router was not seen either. 3 failed samples in a row are an outage. Its kind is the worst one that lasted for 3 samples in a row. It ends with the first good sample.
 - No samples means not known, never down. After 2 minutes without samples, an outage ends at its last failed sample, and failures before the gap do not count towards a new one.
 - Samples and outages are kept for 30 days.
+- Scans and device events older than `historyDays` are deleted every hour, in batches. Active scans, scans with a speed test result, and the latest event of each type for each device are kept. Devices, addresses, alerts and speed tests are never deleted.
 
 ## Real time
 

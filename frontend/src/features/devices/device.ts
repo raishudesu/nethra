@@ -31,18 +31,26 @@ export function countTypes(devices: Device[]): { label: string; count: number }[
   return unknown ? [...types, { label: "Not known", count: unknown }] : types;
 }
 
-export type DeviceFilter = { text: string; status: DeviceStatus | ""; trust: TrustStatus | "" };
+export type DeviceFilter = { text: string; status: DeviceStatus | ""; trust: TrustStatus | ""; tag: string };
 
-export function filterDevices(devices: Device[], { text, status, trust }: DeviceFilter): Device[] {
+/** Every tag in use, once for each spelling, in order. */
+export const allTags = (devices: Device[]): string[] =>
+  [...new Set(devices.flatMap((device) => device.tags ?? []))].sort((a, b) => a.localeCompare(b));
+
+export const splitTags = (text: string): string[] => text.split(",").map((tag) => tag.trim()).filter(Boolean);
+
+export function filterDevices(devices: Device[], { text, status, trust, tag }: DeviceFilter): Device[] {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
   return devices.filter((device) => {
     if (status && device.status !== status) return false;
     if (trust && device.trustStatus !== trust) return false;
+    if (tag && !device.tags?.some((own) => own.toLowerCase() === tag.toLowerCase())) return false;
     const mac = device.macAddress;
     const haystack = [
       device.friendlyName, device.advertisedName, device.hostname, device.ipAddress, device.manufacturer, device.model,
       device.deviceType, device.detectedType, device.detectedType && detectedTypeLabel(device.detectedType),
       mac, mac.replaceAll(":", "-"), mac.replaceAll(":", ""),
+      device.note, ...(device.tags ?? []),
     ].join("\n").toLowerCase();
     return words.every((word) => haystack.includes(word));
   });

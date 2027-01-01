@@ -5,11 +5,11 @@ namespace Nethra.Api.Features.Settings;
 
 public record SettingsResponse(
     int QuickScanSeconds, int FullScanSeconds, int OfflineThreshold, int GoneAfterHours, bool ServiceInspectionEnabled,
-    bool ConnectionMonitorEnabled)
+    bool ConnectionMonitorEnabled, int SpeedTestHours, int HistoryDays)
 {
     public SettingsResponse(Domain.Entities.Settings settings) : this(
         settings.QuickScanSeconds, settings.FullScanSeconds, settings.OfflineThreshold, settings.GoneAfterHours, settings.ServiceInspectionEnabled,
-        settings.ConnectionMonitorEnabled)
+        settings.ConnectionMonitorEnabled, settings.SpeedTestHours, settings.HistoryDays)
     {
     }
 }

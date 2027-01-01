@@ -9,7 +9,9 @@ namespace Nethra.Api.Features.Settings;
 public record UpdateSettingsRequest(
     [Range(10, 86400)] int QuickScanSeconds, [Range(10, 86400)] int FullScanSeconds, [Range(1, 100)] int OfflineThreshold,
     [Range(0, 8760)] int GoneAfterHours,
-    bool ServiceInspectionEnabled, bool ConnectionMonitorEnabled);
+    bool ServiceInspectionEnabled, bool ConnectionMonitorEnabled,
+    // Nothing between 0 and 90 days, because the alerts and charts look back up to 30 days.
+    [AllowedValues(0, 6, 12, 24, 168)] int SpeedTestHours, [AllowedValues(0, 90, 180, 365)] int HistoryDays);
 
 public static class UpdateSettings
 {
@@ -26,6 +28,8 @@ public static class UpdateSettings
         settings.GoneAfterHours = request.GoneAfterHours;
         settings.ServiceInspectionEnabled = request.ServiceInspectionEnabled;
         settings.ConnectionMonitorEnabled = request.ConnectionMonitorEnabled;
+        settings.SpeedTestHours = request.SpeedTestHours;
+        settings.HistoryDays = request.HistoryDays;
         await db.SaveChangesAsync(ct);
         logger.LogInformation("Settings changed: {Settings}", request);
         await hub.NotifyChangedAsync();
