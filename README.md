@@ -132,13 +132,21 @@ It asks first, stops the API, saves the current state as one more backup, restor
 
 Off by default. Turn it on under Settings in the dashboard to get an "Inspect ports" button on each device page. It checks one device at a time, against a short fixed list of ports. Use it only on networks you own.
 
+The device page and the Security page explain open ports that are worth checking, such as Telnet or file sharing. When a later inspection finds another open port, you get an alert. Nethra never starts an inspection itself, so inspect a device again to notice a change.
+
+## Router check
+
+You get an alert when another device answers as your router. That is normal after you replace it, and with some systems that have several access points. Otherwise a device can be pretending to be the router. Check the MAC address on the Security page and choose "This is my router" if it is yours.
+
+After a new router, Nethra recognizes your home by its devices. If it knows fewer than 3 of them, the device list starts empty. Then choose "This is the same home" on the Security page to get your devices and their history back.
+
 ## Settings
 
 The scan intervals, the number of missed scans before a device is offline, and port inspection are changed on the Settings page. `QUICK_SCAN_SECONDS`, `FULL_SCAN_SECONDS` and `SERVICE_INSPECTION_ENABLED` in `.env` are only used at the first start with an empty database, or at the first start after an upgrade from a version without this page.
 
 ## Alerts
 
-The Alerts page lists new devices, untrusted devices that come online, trusted devices that stay offline for a day (the time is on the Settings page), and a failed internet connection. "Turn on notifications" there also shows them as Windows notifications.
+The Alerts page lists new devices, untrusted devices that come online, trusted devices that stay offline for a day (the time is on the Settings page), a failed internet connection, new open ports, and a changed router. "Turn on notifications" there also shows them as Windows notifications.
 
 - The dashboard must be open in the browser, if only as a pinned tab in the background. The scanner service cannot show notifications, because Windows services have no access to the desktop.
 - Use `http://localhost:3000` on this PC. On another device the browser only allows notifications when it trusts the certificate, and Android browsers do not show them.

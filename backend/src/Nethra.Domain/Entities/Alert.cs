@@ -10,6 +10,9 @@ public class Alert
     public Guid? DeviceId { get; init; }
     public Device? Device { get; init; }
     public AlertType Type { get; init; }
+
+    /// <summary>The ports of NewOpenPorts as "23, 445", or the MAC address of RouterChanged. Null for other types.</summary>
+    public string? Detail { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset? ReadAt { get; set; }
 }

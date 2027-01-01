@@ -107,7 +107,7 @@ At most 10 failed attempts are allowed per minute, counted for all clients toget
 | GET | `/alerts` | | `Alert[]`, newest first, at most 100 |
 | POST | `/alerts/read` | `{ "until": "..." }` | 204. Marks alerts created up to that time as read. |
 
-`Alert`: `{ "id", "deviceId", "deviceName", "ipAddress", "type", "createdAt", "readAt" }`. `readAt` is null while it is unread. `deviceId`, `deviceName` and `ipAddress` are null when the alert is about the network itself (`InternetDown`).
+`Alert`: `{ "id", "deviceId", "deviceName", "ipAddress", "type", "detail", "createdAt", "readAt" }`. `readAt` is null while it is unread. `deviceId`, `deviceName` and `ipAddress` are null when the alert is about the network itself (`InternetDown`, `RouterChanged`). `detail` holds the ports of `NewOpenPorts` as `"23, 445"`, and the MAC address of `RouterChanged`. It is null for the others.
 
 | Type | Created when |
 | --- | --- |
@@ -115,6 +115,26 @@ At most 10 failed attempts are allowed per minute, counted for all clients toget
 | `UntrustedOnline` | An untrusted device comes back online |
 | `DeviceGone` | A completed scan misses a trusted device that went offline at least `goneAfterHours` ago. Once for each absence. |
 | `InternetDown` | An outage of kind `Internet` or `Router` starts, or one of kind `Dns` turns into one. Once for each outage, and not when it was already over when its samples arrived. |
+| `NewOpenPorts` | A completed inspection finds ports that the previous completed inspection of the device did not find. One alert for all of them. A port that was in such an alert in the last 30 days is left out. The first inspection creates none. |
+| `RouterChanged` | A scan finds a router that is not accepted. At most once a day for each MAC address. |
+
+### Router
+
+| Method | Path | Body | Returns |
+| --- | --- | --- | --- |
+| GET | `/router` | | `Router`; 404 before an agent registers |
+| POST | `/router/accept` | `{ "macAddress": "00:00:03:00:00:99" }` | 204. 409 if another router answers by now. |
+| POST | `/router/join` | `{ "networkId": "guid" }` | 204. Joins the active network with an earlier one, which then is the active one. 404 if it does not exist, 409 if it is the active one or has another subnet. |
+
+```json
+{
+  "ipAddress": "192.168.1.1", "macAddress": "00:00:03:00:00:99", "isAccepted": false,
+  "acceptedMacAddresses": ["00:00:03:00:00:01"],
+  "earlierNetworks": [{ "id": "guid", "name": "Wi-Fi", "devices": 14, "sharedDevices": 2, "lastSeenAt": "..." }]
+}
+```
+
+`macAddress` is the router that answers now, and null before one is known. The first one is accepted. `earlierNetworks` are the other networks with the same subnet. They are other places, or this home before it got a new router. `sharedDevices` counts their devices that are in the active network too. Joining keeps the devices, names and history of both, and accepts the router. Where both have a name or a trust status for a device, the earlier one stays. It cannot be undone.
 
 ### Speed tests
 
@@ -215,7 +235,7 @@ Idempotent by agent name. Creates or updates the agent and its network, and mark
 { "name": "MY-PC", "network": { "name": "Wi-Fi", "subnet": "192.168.1.0/24", "gatewayIp": "192.168.1.1", "gatewayMac": "AA:BB:CC:DD:EE:FF" } }
 ```
 
-Returns `{ "agentId": "guid", "networkId": "guid" }`. `gatewayMac` can be null. The subnet must be a canonical RFC 1918 IPv4 network with a prefix from /22 to /30, and the gateway must be inside it; otherwise 400. The network is matched by gateway MAC when known, else by subnet.
+Returns `{ "agentId": "guid", "networkId": "guid" }`. `gatewayMac` can be null. The subnet must be a canonical RFC 1918 IPv4 network with a prefix from /22 to /30, and the gateway must be inside it; otherwise 400. The network is matched by gateway MAC when known, current or accepted, else by subnet. When no network has the gateway MAC, a new one is created. If its first scan finds at least 3 devices of an earlier network with the same subnet, both are the same home: the API joins them and creates a `RouterChanged` alert. The agent keeps its ids.
 
 ### POST /agents/heartbeat
 

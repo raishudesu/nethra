@@ -28,6 +28,8 @@ Scanner agent -> home network, and speed.cloudflare.com for a speed test, and 1.
 
 Port inspections and speed tests use the same queue, so they never overlap with a scan. They do not count as scans that missed a device.
 
+A network is recognized by the MAC address of its router, because many homes use the same subnet. A new router therefore looks like another place at first. The devices of a scan decide: a different router in a scan of the same network, or at least 3 known devices in the first scan of a new one, mean the same home. Then the network keeps its devices and history, and the user gets an alert. With fewer known devices, the user decides on the Security page.
+
 ## How a tool runs
 
 Ping, traceroute, DNS lookup, Wake-on-LAN and the Wi-Fi view have their own queue, in the memory of the API (`ToolQueue`).

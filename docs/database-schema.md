@@ -4,12 +4,12 @@ PostgreSQL, created by the EF Core migrations in `backend/src/Nethra.Infrastruct
 
 | Table | One row is | Notes |
 | --- | --- | --- |
-| `Networks` | A home network | One is active. Matched by gateway MAC address, else by subnet. |
+| `Networks` | A home network | One is active. Matched by gateway MAC address, else by subnet. `GatewayMac` is the router that answers now, and `AcceptedGatewayMacs` are the first one and those that the user accepted. |
 | `Agents` | A scanner agent | Unique by name |
-| `Devices` | A device on a network | Unique by network and MAC address. Holds the current state, the advertised data and the open ports. |
+| `Devices` | A device on a network | Unique by network and MAC address. Holds the current state, the advertised data and the open ports. `BaselineTcpPorts` are the open ports of the latest inspection that completed, null before the first. |
 | `DeviceAddresses` | A stay of a device on an IP address | Added, never overwritten |
 | `DeviceEvents` | Something that happened to a device | Discovered, online, offline, address or trust changed |
-| `Alerts` | An alert | `ReadAt` is null while it is unread. `DeviceId` is null when it is about the network itself. |
+| `Alerts` | An alert | `ReadAt` is null while it is unread. `DeviceId` is null when it is about the network itself. `Detail` holds the new ports or the MAC address of the router. |
 | `ConnectionSamples` | One measurement of the connection | Key is the network and the time. A null latency means no answer. Deleted after 30 days. |
 | `Outages` | A time in which the connection failed | Kept up to date as samples arrive. `EndedAt` is null for the open one, which counts as over when no samples come. Deleted after 30 days. |
 | `Scans` | A scan, port inspection or speed test | Also the job queue. `IX_Scans_OneActivePerNetwork` allows one pending or running row for each network. |

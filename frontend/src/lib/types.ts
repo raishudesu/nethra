@@ -74,7 +74,7 @@ export type Settings = {
   connectionMonitorEnabled: boolean;
 };
 
-export type AlertType = "NewDevice" | "UntrustedOnline" | "DeviceGone" | "InternetDown";
+export type AlertType = "NewDevice" | "UntrustedOnline" | "DeviceGone" | "InternetDown" | "NewOpenPorts" | "RouterChanged";
 export type Alert = {
   id: string;
   /** These three are null when the alert is about the network itself. */
@@ -82,8 +82,20 @@ export type Alert = {
   deviceName: string | null;
   ipAddress: string | null;
   type: AlertType;
+  /** The ports of NewOpenPorts as "23, 445", or the MAC address of RouterChanged. */
+  detail?: string | null;
   createdAt: string;
   readAt: string | null;
+};
+
+/** Another network with the same address range: another place, or this home before it got a new router. */
+export type EarlierNetwork = { id: string; name: string; devices: number; sharedDevices: number; lastSeenAt: string };
+export type Router = {
+  ipAddress: string;
+  macAddress: string | null;
+  isAccepted: boolean;
+  acceptedMacAddresses: string[];
+  earlierNetworks: EarlierNetwork[];
 };
 
 export type OutageKind = "Dns" | "Internet" | "Router";

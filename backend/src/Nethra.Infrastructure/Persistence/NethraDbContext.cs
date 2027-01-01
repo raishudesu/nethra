@@ -57,6 +57,7 @@ public class NethraDbContext(DbContextOptions<NethraDbContext> options) : DbCont
     {
         modelBuilder.Entity<Network>().HasIndex(n => n.IsActive).IsUnique().HasFilter("\"IsActive\"");
         modelBuilder.Entity<Network>().HasIndex(n => n.GatewayMac);
+        modelBuilder.Entity<Network>().Ignore(n => n.IsGatewayAccepted);
 
         modelBuilder.Entity<Agent>(agent =>
         {

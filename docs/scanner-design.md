@@ -61,5 +61,6 @@ Since Windows 11 24H2, these functions need the location permission ([Microsoft]
 
 - The agent scans only the subnet of its own adapter, and fails a job for another one.
 - The port list is part of the agent. The API sends a device, never ports or commands.
+- The API compares each inspection with the previous one and takes this list as fixed. A version that adds a port must also send which ports it tried. Otherwise a port that was open all the time gives an alert.
 - A job ends after 180 seconds.
 - An unknown job type is failed with a message, so an old agent keeps working with a newer API.

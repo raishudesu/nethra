@@ -11,6 +11,7 @@ internal static class ServiceInspection
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(1.5);
 
     // Fixed on purpose. The API cannot ask for other ports, so a compromised API cannot turn the agent into a general port scanner.
+    // The API alerts on a port that the previous inspection did not find, so a new entry here needs more than this list. See docs/scanner-design.md.
     internal static readonly int[] Ports =
     [
         21, 22, 23, 53, 80, 139, 443, 445, 515, 548, 554, 631, 1400, 1883, 2049, 3306, 3389, 5000, 5432,

@@ -13,6 +13,16 @@ Nethra is made for one home network and one administrator. It is not made to be 
 | The database is reached directly | It has no published port |
 | A new endpoint is left open | Every endpoint needs a session unless it says otherwise, and a test lists the exceptions |
 
+## Checks
+
+Nethra points at things to look at. It does not prove that a device or the network is safe.
+
+- **New open ports:** an alert when an inspection finds a port that the previous one did not find. Inspections run only when a user starts them, so a change is noticed at the next one. Failed and cancelled inspections do not count.
+- **Ports worth checking:** Telnet, FTP, remote desktop, file sharing and databases, with what to do. The port number shows the usual use only, and file sharing is often intended.
+- **Changed router:** an alert when another MAC address answers for the address of the router. A new router or several access points are the usual reason. ARP spoofing, where a device pretends to be the router, is the bad one. The user accepts a router on the Security page.
+
+The check sees only what the agent PC sees. It does not notice a device that deceives other devices only, or one that copies the MAC address of the router.
+
 ## Tools
 
 A typed address makes the agent PC contact it, so these rules apply in the API and again in the agent:

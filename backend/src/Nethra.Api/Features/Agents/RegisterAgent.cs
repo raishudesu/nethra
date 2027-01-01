@@ -59,7 +59,9 @@ public static class RegisterAgent
         network.Name = name;
         network.Subnet = subnet;
         network.GatewayIp = gatewayIp;
-        network.GatewayMac = gatewayMac ?? network.GatewayMac;
+        // Only a network that knows this router was matched, so there is never a reason for an alert here.
+        if (gatewayMac is not null)
+            network.ObserveGateway(gatewayMac);
         network.IsActive = true;
 
         var now = clock.GetUtcNow();
@@ -78,10 +80,12 @@ public static class RegisterAgent
         return Results.Ok(new RegisterAgentResponse(agent.Id, network.Id));
     }
 
-    // Many homes use the same subnet, so a different known gateway MAC means a different network.
+    // Many homes use the same subnet, so a router that no network knows means a different network. When it is
+    // the home with a new router after all, the first scan shows that. See SubmitResults.
     private static async Task<Network?> FindNetworkAsync(NethraDbContext db, string subnet, string? gatewayMac, CancellationToken ct) =>
         gatewayMac is null
             ? await db.Networks.Where(n => n.Subnet == subnet).OrderByDescending(n => n.IsActive).FirstOrDefaultAsync(ct)
-            : await db.Networks.FirstOrDefaultAsync(n => n.GatewayMac == gatewayMac, ct)
+            : await db.Networks.OrderByDescending(n => n.GatewayMac == gatewayMac)
+                  .FirstOrDefaultAsync(n => n.GatewayMac == gatewayMac || n.AcceptedGatewayMacs.Contains(gatewayMac), ct)
               ?? await db.Networks.FirstOrDefaultAsync(n => n.Subnet == subnet && n.GatewayMac == null, ct);
 }

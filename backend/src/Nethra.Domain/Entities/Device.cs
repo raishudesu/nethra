@@ -19,6 +19,9 @@ public class Device
     public List<string> AdvertisedServices { get; private set; } = [];
     public List<int> OpenTcpPorts { get; private set; } = [];
     public DateTimeOffset? ServicesInspectedAt { get; private set; }
+
+    /// <summary>The open ports of the latest inspection that completed. Null before the first one.</summary>
+    public List<int>? BaselineTcpPorts { get; private set; }
     public DeviceStatus Status { get; private set; }
     public TrustStatus TrustStatus { get; private set; }
     public DateTimeOffset FirstSeenAt { get; init; }
@@ -70,6 +73,14 @@ public class Device
     {
         OpenTcpPorts = openTcpPorts;
         ServicesInspectedAt = at;
+    }
+
+    /// <summary>Makes the stored ports the new baseline, and returns those that the old one did not have. The first inspection has none.</summary>
+    public List<int> CompleteInspection()
+    {
+        List<int> added = BaselineTcpPorts is null ? [] : [.. OpenTcpPorts.Except(BaselineTcpPorts).Order()];
+        BaselineTcpPorts = [.. OpenTcpPorts];
+        return added;
     }
 
     /// <summary>Counts one completed scan that did not find this device.</summary>
