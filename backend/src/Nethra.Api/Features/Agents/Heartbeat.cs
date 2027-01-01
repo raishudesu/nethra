@@ -7,7 +7,8 @@ namespace Nethra.Api.Features.Agents;
 
 public record HeartbeatRequest(Guid AgentId, Guid? CurrentScanId = null);
 
-public record HeartbeatResponse(bool CancelCurrentScan, bool MonitorConnection);
+/// <param name="ToolRequests">Always true. Tells the agent that this API has tool requests to poll for.</param>
+public record HeartbeatResponse(bool CancelCurrentScan, bool MonitorConnection, bool ToolRequests = true);
 
 public static class Heartbeat
 {

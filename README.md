@@ -156,6 +156,14 @@ The Speed test page measures the internet connection of the PC that runs the sca
 
 After an upgrade, also update the scanner agent. An older agent fails every speed test, and ignores the options of a full scan.
 
+## Tools
+
+The Tools page pings a host, shows the routers on the way to it (traceroute), and compares the answer of your DNS server with that of `1.1.1.1`. The page of a device has ping and traceroute too. For an offline device it can also send a wake-up packet (Wake-on-LAN). The device must support that and have it turned on, and Nethra cannot tell whether it worked.
+
+The PC with the scanner agent does the work. It contacts public addresses and your home network only, see [security](docs/security.md). Results are not stored.
+
+After an upgrade, also update the scanner agent. With an older one, every tool ends with a message that says so.
+
 ## Test
 
 ```powershell

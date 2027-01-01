@@ -37,7 +37,7 @@ internal static class ConnectionProbe
         return new ConnectionSample(measuredAt, gatewaySeen, await gateway, await internet, await dns);
     }
 
-    private static async Task<double?> PingAsync(IPAddress address, CancellationToken cancellationToken)
+    internal static async Task<double?> PingAsync(IPAddress address, CancellationToken cancellationToken)
     {
         using var ping = new Ping();
         try
@@ -58,18 +58,29 @@ internal static class ConnectionProbe
     {
         var start = Stopwatch.GetTimestamp();
         foreach (var server in servers)
-            if (await AskDnsServerAsync(server, cancellationToken))
+            if (await ExchangeAsync(server, DnsQuestion, DnsMessage.A, cancellationToken) is { } answer
+                && (answer[3] & 0x0F) == 0 && BinaryPrimitives.ReadUInt16BigEndian(answer.AsSpan(6)) > 0)
                 return Stopwatch.GetElapsedTime(start).TotalMilliseconds;
         return null;
     }
 
-    private static async Task<bool> AskDnsServerAsync(IPEndPoint server, CancellationToken cancellationToken)
+    internal static (byte[] Query, ushort Id) CreateQuery(string[] labels, int type)
     {
-        var query = DnsMessage.Query(DnsMessage.A, DnsQuestion, unicastAnswer: false)!;
+        var query = DnsMessage.Query(type, labels, unicastAnswer: false) ?? throw new InvalidOperationException("This is not a valid name.");
         var id = (ushort)Random.Shared.Next(1, ushort.MaxValue);
         BinaryPrimitives.WriteUInt16BigEndian(query, id);
         query[2] = 1; // Recursion desired.
+        return (query, id);
+    }
 
+    // A late answer to an older question has another id.
+    internal static bool IsAnswer(ReadOnlySpan<byte> message, ushort id) =>
+        message.Length >= 12 && BinaryPrimitives.ReadUInt16BigEndian(message) == id && (message[2] & 0x80) != 0;
+
+    /// <summary>Returns the answer of the server, whatever it says, or null when none came.</summary>
+    internal static async Task<byte[]?> ExchangeAsync(IPEndPoint server, string[] labels, int type, CancellationToken cancellationToken)
+    {
+        var (query, id) = CreateQuery(labels, type);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(Timeout);
         try
@@ -81,18 +92,17 @@ internal static class ConnectionProbe
             while (true)
             {
                 var length = await socket.ReceiveAsync(answer, limit.Token);
-                // A late answer to an older question has another id.
-                if (length >= 12 && BinaryPrimitives.ReadUInt16BigEndian(answer) == id && (answer[2] & 0x80) != 0)
-                    return (answer[3] & 0x0F) == 0 && BinaryPrimitives.ReadUInt16BigEndian(answer.AsSpan(6)) > 0;
+                if (IsAnswer(answer.AsSpan(0, length), id))
+                    return answer[..length];
             }
         }
         catch (Exception ex) when (ex is SocketException || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
-            return false;
+            return null;
         }
     }
 
-    private static IEnumerable<IPEndPoint> GetDnsServers(string adapterName)
+    internal static IEnumerable<IPEndPoint> GetDnsServers(string adapterName)
     {
         try
         {

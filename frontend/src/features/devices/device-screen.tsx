@@ -6,6 +6,7 @@ import { Empty, ErrorText, Panel, QueryView, Time } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import type { DeviceDetail, TrustStatus } from "@/lib/types";
+import { DeviceTools } from "../tools/device-tools";
 import { detectedTypeLabel, deviceName } from "./device";
 import { DeviceActivityPanel } from "./device-activity";
 import { EventList } from "./event-list";
@@ -166,6 +167,7 @@ function Detail({ device }: { device: DeviceDetail }) {
         </Panel>
         <DeviceActivityPanel id={device.id} />
         <OpenPorts device={device} />
+        <DeviceTools device={device} />
         <Panel title="Events" className="lg:col-span-2">
           <QueryView query={history}>
             {(events) => events.length === 0 ? <Empty>No events for this device yet.</Empty> : <EventList events={events} />}

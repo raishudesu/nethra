@@ -24,6 +24,9 @@ public interface INetworkScanner
 
     /// <summary>Takes one sample of the connection, which takes up to about 5 seconds.</summary>
     Task<ConnectionSample> MeasureConnectionAsync(LocalNetwork network, CancellationToken cancellationToken);
+
+    /// <summary>Runs one tool, or throws with a message for the user.</summary>
+    Task<ToolResult> RunToolAsync(LocalNetwork network, ToolRequest request, CancellationToken cancellationToken);
 }
 
 public sealed class NetworkScanner : INetworkScanner, IDisposable
@@ -109,6 +112,9 @@ public sealed class NetworkScanner : INetworkScanner, IDisposable
 
     public Task<ConnectionSample> MeasureConnectionAsync(LocalNetwork network, CancellationToken cancellationToken) =>
         ConnectionProbe.MeasureAsync(network, cancellationToken);
+
+    public Task<ToolResult> RunToolAsync(LocalNetwork network, ToolRequest request, CancellationToken cancellationToken) =>
+        NetworkTools.RunAsync(network, request, cancellationToken);
 
     private static Task<IReadOnlyDictionary<IPAddress, T>> Nothing<T>() =>
         Task.FromResult<IReadOnlyDictionary<IPAddress, T>>(new Dictionary<IPAddress, T>());

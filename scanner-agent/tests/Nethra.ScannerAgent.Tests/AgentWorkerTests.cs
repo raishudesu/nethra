@@ -26,6 +26,8 @@ public sealed class AgentWorkerTests : IDisposable
             PollInterval = TimeSpan.FromMilliseconds(10),
             HeartbeatInterval = TimeSpan.FromMilliseconds(20),
             ConnectionInterval = TimeSpan.FromMilliseconds(10),
+            ToolInterval = TimeSpan.FromMilliseconds(10),
+            ToolTimeout = TimeSpan.FromMilliseconds(200),
             FirstRetryDelay = TimeSpan.FromMilliseconds(5),
             BadKeyRetryDelay = TimeSpan.FromMilliseconds(30),
         };
@@ -336,6 +338,49 @@ public sealed class AgentWorkerTests : IDisposable
         Assert.Equal(sent, _api.Count("connection"));
     }
 
+    [Fact]
+    public async Task Runs_a_tool_during_a_scan_and_goes_on_after_a_refused_result()
+    {
+        _api.Tools.Enqueue(Tool);
+        _api.Tools.Enqueue(Tool);
+        _api.Jobs.Enqueue(Job());
+        _scanner.Scan = token => Task.Delay(Timeout.Infinite, token);
+        _api.Override = (action, count) => action == "result" && count == 1 ? new HttpResponseMessage(HttpStatusCode.Conflict) : null;
+        await RunUntil(() => _api.Count("result") == 2 && _scanner.Scans == 1);
+
+        Assert.Equal(0, _api.Count("complete"));
+        Assert.Equal(1, _api.Count("register"));
+        Assert.Equal(new ToolRequest(ScanId, "Ping", "192.168.1.0/24", "1.1.1.1"), _scanner.LastTool);
+        Assert.Contains($"/agents/tools/{ScanId}/result", _api.Requests.First(r => r.Action == "result").Uri);
+        var body = _api.Body("result");
+        Assert.Equal(AgentId, body.GetProperty("agentId").GetGuid());
+        Assert.Equal(12.5, body.GetProperty("pings")[0].GetDouble());
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("pings")[1].ValueKind);
+    }
+
+    [Fact]
+    public async Task A_tool_that_fails_or_hangs_is_reported()
+    {
+        _api.Tools.Enqueue(Tool);
+        _scanner.Tool = _ => throw new InvalidOperationException("10.0.0.1 is refused.");
+        await RunUntil(() => _api.Count("result") == 1);
+        Assert.Equal("10.0.0.1 is refused.", _api.Body("result").GetProperty("error").GetString());
+
+        _scanner.Tool = token => Task.Delay(Timeout.Infinite, token);
+        _api.Tools.Enqueue(Tool);
+        await WaitFor(() => _api.Count("result") == 2);
+        Assert.Contains("did not finish", _api.Requests.Last(r => r.Action == "result").Body);
+    }
+
+    [Fact]
+    public async Task Does_not_ask_an_older_api_for_tools()
+    {
+        _api.ToolRequests = false;
+        _api.Tools.Enqueue(Tool);
+        await RunUntil(() => _api.Count("heartbeat") >= 5 && _api.Count("next") >= 5);
+        Assert.Single(_api.Tools);
+    }
+
     private void AssertFailed(string reason)
     {
         Assert.Equal(0, _api.Count("results"));
@@ -359,6 +404,8 @@ public sealed class AgentWorkerTests : IDisposable
     private static string Job(string subnet = "192.168.1.0/24", int timeoutSeconds = 180, string scanType = "Full", string target = "null", string sources = "null") =>
         $$"""{ "scanId": "{{ScanId}}", "scanType": "{{scanType}}", "subnet": "{{subnet}}", "attempt": 2, "timeoutSeconds": {{timeoutSeconds}}, "target": {{target}}, "sources": {{sources}} }""";
 
+    private static string Tool => $$"""{ "id": "{{ScanId}}", "type": "Ping", "subnet": "192.168.1.0/24", "target": "1.1.1.1", "recordType": null }""";
+
     private sealed record Request(string Action, string Uri, string? Key, string Body);
 
     private sealed class FakeApi : HttpMessageHandler
@@ -368,9 +415,11 @@ public sealed class AgentWorkerTests : IDisposable
 
         public ConcurrentQueue<Request> Requests { get; } = new();
         public ConcurrentQueue<string> Jobs { get; } = new();
+        public ConcurrentQueue<string> Tools { get; } = new();
         public Func<string, int, HttpResponseMessage?>? Override { get; set; }
         public bool CancelScans { get; set; }
         public volatile bool MonitorConnection;
+        public volatile bool ToolRequests = true;
         public int PollsAfterClaim => Volatile.Read(ref _pollsAfterClaim);
 
         public int Count(string action) => Requests.Count(r => r.Action == action);
@@ -380,6 +429,9 @@ public sealed class AgentWorkerTests : IDisposable
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var action = request.RequestUri!.AbsolutePath.Split('/')[^1];
+            // Not in the list of requests, where "next" means the jobs.
+            if (request.RequestUri.AbsolutePath.EndsWith("/tools/next"))
+                return Tools.TryDequeue(out var tool) ? Ok(tool) : new HttpResponseMessage(HttpStatusCode.NoContent);
             var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
             Requests.Enqueue(new Request(action, request.RequestUri.ToString(), request.Headers.GetValues("X-Agent-Key").Single(), body));
             if (Override?.Invoke(action, Count(action)) is { } response)
@@ -390,15 +442,16 @@ public sealed class AgentWorkerTests : IDisposable
             var json = action switch
             {
                 "register" => $$"""{ "agentId": "{{AgentId}}", "networkId": "{{Guid.NewGuid()}}" }""",
-                "heartbeat" => $$"""{ "cancelCurrentScan": {{(CancelScans && body.Contains(ScanId.ToString()) ? "true" : "false")}}{{(MonitorConnection ? """, "monitorConnection": true""" : "")}} }""",
+                "heartbeat" => $$"""{ "cancelCurrentScan": {{(CancelScans && body.Contains(ScanId.ToString()) ? "true" : "false")}}{{(MonitorConnection ? """, "monitorConnection": true""" : "")}}{{(ToolRequests ? """, "toolRequests": true""" : "")}} }""",
                 "next" when Jobs.TryDequeue(out var job) => job,
                 _ => null,
             };
             _claimed |= action == "next" && json is not null;
-            return json is null
-                ? new HttpResponseMessage(HttpStatusCode.NoContent)
-                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+            return json is null ? new HttpResponseMessage(HttpStatusCode.NoContent) : Ok(json);
         }
+
+        private static HttpResponseMessage Ok(string json) =>
+            new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
     }
 
     private sealed class FakeScanner : INetworkScanner
@@ -447,6 +500,16 @@ public sealed class AgentWorkerTests : IDisposable
         {
             Interlocked.Increment(ref Samples);
             return Task.FromResult(new ConnectionSample(DateTime.UtcNow, true, 2.5, InternetMs, 20));
+        }
+
+        public ToolRequest? LastTool { get; private set; }
+        public Func<CancellationToken, Task> Tool { get; set; } = _ => Task.CompletedTask;
+
+        public async Task<ToolResult> RunToolAsync(LocalNetwork network, ToolRequest request, CancellationToken cancellationToken)
+        {
+            LastTool = request;
+            await Tool(cancellationToken);
+            return new ToolResult(Address: "1.1.1.1", Pings: [12.5, null]);
         }
 
         private async Task RunAsync(CancellationToken cancellationToken)
