@@ -206,3 +206,14 @@ export type ToolRun = {
     wifi: WifiReport | null;
   } | null;
 };
+
+export type WifiPasswordsStatus = { enabled: boolean; paired: boolean; connected: boolean; outdated: boolean };
+
+export type SavedNetwork = {
+  id: string;
+  name: string | null;
+  /** The exact name for a QR code. Null when it is not plain text. */
+  ssid: string | null;
+  security: Exclude<WifiSecurity, "Wpa2Wpa3">;
+  isHidden: boolean;
+};

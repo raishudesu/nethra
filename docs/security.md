@@ -8,6 +8,7 @@ Nethra is made for one home network and one administrator. It is not made to be 
 | Another website sends requests through the browser | `SameSite=Strict`, and a check of the `Origin` header |
 | Someone reads the traffic | HTTPS for every address except this PC |
 | Someone pretends to be the agent | A key of at least 32 characters. The proxy does not pass on agent endpoints, and port 5080 is open on this PC only. |
+| Someone gets the saved Wi-Fi passwords | Off, and nothing can read them, until the administrator turns it on and installs a separate program. See [Saved Wi-Fi passwords](#saved-wi-fi-passwords). |
 | A device announces harmful text | Cleaned and shortened by the API (`UntrustedText`), shown as plain text |
 | Nethra is used against a device or another host | No free choice of ports or commands. Only the ping, traceroute and DNS tools take a typed target. See below. Port inspection is off until the administrator turns it on. |
 | The database is reached directly | It has no published port |
@@ -42,6 +43,33 @@ A DNS lookup shows private addresses in its answer, but nothing contacts them.
 - The hardware addresses (BSSIDs) of access points can reveal where this PC is, so they never leave the agent.
 - Names and signals are kept in the memory of the API for 10 minutes, and are not stored or logged.
 - Windows may ask for its location permission. The switches are for all desktop apps, so turning them on lets other programs find the location too.
+
+- The scanner agent reads no saved networks and no passwords.
+
+## Saved Wi-Fi passwords
+
+This is optional. A separate program, the Wi-Fi password helper, reads the saved networks of one Windows user. Neither the dashboard, the API nor the scanner agent can do that alone.
+
+**Turning it on** needs the disclaimer to be accepted and the Nethra password, which the API checks. It gives a pairing code of 128 random bits that works once and for 10 minutes. The installer shows the same disclaimer, needs a typed `YES`, and has no parameter that skips it.
+
+**The helper**
+
+- Runs as the signed-in user without administrator rights, and refuses to run with them. It opens no port and starts no program.
+- Has a key of its own. The API stores only its SHA-256 hash, and the helper stores it encrypted for the Windows user (DPAPI). The agent key does not work for the helper endpoints, and the helper key works for nothing else. The proxy passes on neither.
+- Sends its key only to this PC or over HTTPS.
+- Lists the names and security types, and reads one password by an id from that list. It checks each request itself.
+- Gives at most 10 passwords an hour, and shows a Windows notification for each.
+
+**Showing a password** needs the Nethra password each time, with the same limit on wrong attempts as signing in, and HTTPS or a browser on this PC. The browser makes a new key pair for each request, and the helper encrypts the password for it. The API passes on what it cannot read, and stores and logs neither the password nor the name of the network. The page hides the password after 60 seconds, after 15 seconds in a hidden tab, and when the user leaves it or the session ends. The QR code is made in the browser.
+
+**Turning it off** deletes the hash, so the key of the helper stops working at once. The program stays installed until `uninstall.ps1` removes it.
+
+**What this does not protect against**
+
+- Whoever can sign in and knows the Nethra password can see the passwords, from another device too if Nethra is open to the network. That makes the Nethra password as valuable as all of them.
+- Whoever controls the server can change the page or the key that the helper encrypts for, and so read the passwords. The limit and the notifications only make that slow and visible. The limit starts again when the helper restarts.
+- Any program that runs as this Windows user can read these passwords from Windows, with or without Nethra. It can also read the key of the helper.
+- A password on the screen can be photographed, and a QR code is a password.
 
 ## Good to know
 

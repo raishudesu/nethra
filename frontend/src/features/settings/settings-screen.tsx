@@ -5,6 +5,7 @@ import { ErrorText, Panel, QueryView } from "@/components/ui";
 import type { Settings } from "@/lib/types";
 import { monthlyGigabytes, testMegabytes } from "../speed-test/data-use";
 import { useSpeedTests } from "../speed-test/queries";
+import { WifiPasswordsPanel } from "../wifi-passwords/settings-panel";
 import { useSaveSettings, useSettings } from "./queries";
 
 const numbers = [
@@ -146,6 +147,7 @@ export function SettingsScreen() {
       <Panel title="Scanning, monitoring, alerts and history">
         <QueryView query={settings}>{(data) => <SettingsForm settings={data} />}</QueryView>
       </Panel>
+      <WifiPasswordsPanel />
     </>
   );
 }

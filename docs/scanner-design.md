@@ -48,7 +48,7 @@ They are .NET calls. No program is started. A tool ends after 15 seconds. A tool
 
 ## Wi-Fi
 
-The agent calls the Windows Wi-Fi functions (`wlanapi.dll`) to read the current connection and the access points nearby. It never connects, changes a setting, or reads a password or profile.
+The agent calls the Windows Wi-Fi functions (`wlanapi.dll`) to read the current connection and the access points nearby. It never connects, changes a setting, or reads a password or profile. Saved passwords are the work of a separate, optional program, see [security.md](security.md#saved-wi-fi-passwords).
 
 - Windows forgets most networks soon after a scan, so a read starts a scan, which takes 5 seconds. The agent keeps the list and scans at most once a minute.
 - A scan leaves the channel for moments. It therefore waits for a connection sample to end, and a sample or speed test waits for the scan. After 6 seconds of waiting it is left out, and the last list is used.

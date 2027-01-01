@@ -6,6 +6,7 @@ Nethra is one API with one database, one dashboard, and one scanner agent outsid
 Browser -> Caddy proxy -> Next.js dashboard
                        -> ASP.NET Core API -> PostgreSQL
 Scanner agent (Windows) -> ASP.NET Core API (loopback, port 5080)
+Wi-Fi password helper (Windows, optional) -> ASP.NET Core API (loopback, port 5080)
 Scanner agent -> home network, and speed.cloudflare.com for a speed test, and 1.1.1.1 and DNS to monitor the connection,
                  and the host a user types for a ping or traceroute
 ```
@@ -15,7 +16,8 @@ Scanner agent -> home network, and speed.cloudflare.com for a speed test, and 1.
 | `backend/src/Nethra.Domain` | Entities and rules: when a device is offline, when its address changed, its likely type |
 | `backend/src/Nethra.Infrastructure` | EF Core, migrations, manufacturer list |
 | `backend/src/Nethra.Api` | One file for each use case under `Features/`, sign-in, the SignalR hub, `NetworkMonitor` |
-| `scanner-agent/` | Scans, and reports over HTTP. Keeps no data. |
+| `scanner-agent/src/Nethra.ScannerAgent` | Scans, and reports over HTTP. Keeps no data. |
+| `scanner-agent/src/Nethra.WifiHelper` | Optional. Reads saved Wi-Fi passwords on request, as the signed-in user. |
 | `frontend/src/features` | One folder for each part of the dashboard |
 
 ## How a scan runs
@@ -38,11 +40,21 @@ Ping, traceroute, DNS lookup, Wake-on-LAN and the Wi-Fi view have their own queu
 2. The agent runs the tool and sends the result. The dashboard asks for it every half second.
 3. The API forgets the result after 10 minutes.
 
+## How a saved Wi-Fi password is shown
+
+Only when the user turned it on and installed the helper, see [security.md](security.md#saved-wi-fi-passwords).
+
+1. The helper asks the API for a request, which the API holds for up to 10 seconds, as for the tools.
+2. The browser makes a key pair and sends the public key with the Nethra password. The API checks the password, gives the request to the helper and waits up to 8 seconds.
+3. The helper reads the password, encrypts it with the public key and answers. The API passes the answer to the waiting browser (`WifiHelper`) and keeps nothing.
+
 ## Decisions
 
 - The queue is a database table. One agent does not need a message broker.
 - Tools do not use the scan queue, because a user would wait up to a minute for a running scan, and because presence, the schedule and the charts all read the scans. Their queue is not in the database, because nobody needs a result after a restart. This works only with one API process.
 - The Wi-Fi view is a tool too. It is read on demand, needs the agent at once and is not worth storing. The cost is that another tool waits up to 12 seconds while it runs.
+- The helper is not part of the agent. Windows gives saved passwords to the user who is signed in, and the agent is a service with an account of its own and few rights. Nobody who leaves the feature off has code on the PC that reads passwords.
+- The helper starts from the `Run` key of the user, not from a scheduled task. It needs no administrator rights, and the user sees it under the startup apps of Windows and can switch it off there.
 - The agent connects to the API, never the other way round, so it opens no port.
 - Nethra does not control the router or block devices. That depends on the router model.
 
