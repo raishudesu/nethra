@@ -26,6 +26,13 @@ A typed address makes the agent PC contact it, so these rules apply in the API a
 
 A DNS lookup shows private addresses in its answer, but nothing contacts them.
 
+## Wi-Fi
+
+- Names of nearby networks are chosen by strangers. They are cleaned and shortened like other announced text, and shown as plain text.
+- The hardware addresses (BSSIDs) of access points can reveal where this PC is, so they never leave the agent.
+- Names and signals are kept in the memory of the API for 10 minutes, and are not stored or logged.
+- Windows may ask for its location permission. The switches are for all desktop apps, so turning them on lets other programs find the location too.
+
 ## Good to know
 
 - Failed and successful sign-ins and changed settings are logged by the API: `docker logs nethra-api`.

@@ -126,7 +126,7 @@ export type Overview = {
   recentEvents: DeviceEvent[];
 };
 
-export type ToolType = "Ping" | "Traceroute" | "DnsLookup" | "WakeOnLan";
+export type ToolType = "Ping" | "Traceroute" | "DnsLookup" | "WakeOnLan" | "Wifi";
 export type DnsRecordType = "A" | "AAAA" | "CNAME" | "MX" | "NS" | "TXT";
 /** The records come from a DNS server, so they are untrusted text. */
 export type DnsAnswer = {
@@ -136,6 +136,40 @@ export type DnsAnswer = {
   records: string[];
 };
 export type ToolHop = { address: string | null; ms: number | null };
+export type WifiBand = "Ghz2" | "Ghz5" | "Ghz6";
+export type WifiSecurity = "Unknown" | "Open" | "EnhancedOpen" | "Wep" | "Wpa" | "Wpa2" | "Wpa2Wpa3" | "Wpa3" | "Enterprise";
+/** One access point. The name is untrusted text, and null for a hidden network. */
+export type WifiNetwork = {
+  name: string | null;
+  signalDbm: number;
+  band: WifiBand;
+  channel: number;
+  widthMhz: number | null;
+  security: WifiSecurity;
+  isConnected: boolean;
+  /** It has the name of the network that the PC is connected to. */
+  isOwn: boolean;
+};
+export type WifiConnection = {
+  name: string | null;
+  signalDbm: number | null;
+  band: WifiBand | null;
+  channel: number | null;
+  widthMhz: number | null;
+  receiveMbps: number;
+  sendMbps: number;
+  generation: number | null;
+  security: WifiSecurity;
+};
+export type WifiReport = {
+  state: "Ready" | "Off" | "NoAdapter" | "Refused";
+  connection: WifiConnection | null;
+  /** False when the PC reaches the home network in another way, such as a cable. */
+  carriesNetwork: boolean;
+  scannedAt: string | null;
+  /** Null when the adapter could not scan yet. */
+  nearby: WifiNetwork[] | null;
+};
 export type ToolRun = {
   id: string;
   type: ToolType;
@@ -145,5 +179,12 @@ export type ToolRun = {
   createdAt: string;
   error: string | null;
   /** Only the fields of the tool are set. In dns, the first answer is from the DNS server of the PC and the second from 1.1.1.1. */
-  result: { address: string | null; pings: (number | null)[] | null; hops: ToolHop[] | null; reached: boolean; dns: DnsAnswer[] | null } | null;
+  result: {
+    address: string | null;
+    pings: (number | null)[] | null;
+    hops: ToolHop[] | null;
+    reached: boolean;
+    dns: DnsAnswer[] | null;
+    wifi: WifiReport | null;
+  } | null;
 };

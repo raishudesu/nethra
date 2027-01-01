@@ -17,7 +17,7 @@ PostgreSQL, created by the EF Core migrations in `backend/src/Nethra.Infrastruct
 | `SpeedTests` | The result of a speed test | Shares its key with the scan |
 | `Settings` | The settings | Always one row, filled from the environment at the first start |
 
-Requests and results of the tools are not stored. The API keeps them in memory for 10 minutes.
+Requests and results of the tools, which include the Wi-Fi view, are not stored. The API keeps them in memory for 10 minutes.
 
 At one scan a minute, `DeviceObservations` grows by about 1,400 rows a day for each device that is always on, so by about 43,000 rows before the oldest are deleted.
 

@@ -34,10 +34,13 @@ Agent endpoints (`/agents/*`) require the header `X-Agent-Key`, equal to `AGENT_
 | ScanStatus | `Pending`, `Running`, `Completed`, `Failed`, `Cancelled` |
 | ScanTrigger | `Scheduled`, `Manual` |
 | DiscoverySource | `Arp`, `Icmp`, `Mdns`, `Ssdp` |
-| ToolType | `Ping`, `Traceroute`, `DnsLookup`, `WakeOnLan` |
+| ToolType | `Ping`, `Traceroute`, `DnsLookup`, `WakeOnLan`, `Wifi` |
 | ToolStatus | `Pending`, `Running`, `Completed`, `Failed` |
 | DnsRecordType | `A`, `AAAA`, `CNAME`, `MX`, `NS`, `TXT` |
 | DnsOutcome | `Answered`, `NotFound`, `Truncated`, `Failed`, `NoAnswer` |
+| WifiState | `Ready`, `Off`, `NoAdapter`, `Refused` (Windows does not allow it) |
+| WifiBand | `Ghz2` (2.4 GHz), `Ghz5`, `Ghz6` |
+| WifiSecurity | `Unknown`, `Open`, `EnhancedOpen`, `Wep`, `Wpa`, `Wpa2`, `Wpa2Wpa3`, `Wpa3`, `Enterprise` |
 | DeviceEventType | `Discovered`, `Online`, `Offline`, `IpChanged`, `TrustChanged` |
 
 ## Sign-in
@@ -132,6 +135,7 @@ At most 10 failed attempts are allowed per minute, counted for all clients toget
 | `Ping`, `Traceroute` | `type` and either `deviceId` or `target`, a host name or IPv4 address |
 | `DnsLookup` | `type`, `target` (a name) and `recordType` |
 | `WakeOnLan` | `type` and `deviceId`. The device must be offline. The MAC address comes from the database. |
+| `Wifi` | Only `type`. Reads the Wi-Fi adapter of the agent PC. |
 
 ```json
 {
@@ -140,12 +144,19 @@ At most 10 failed attempts are allowed per minute, counted for all clients toget
     "address": "93.184.215.14",
     "pings": [12.5, null],
     "hops": [{ "address": "192.168.1.1", "ms": 2.6 }, { "address": null, "ms": null }], "reached": true,
-    "dns": [{ "server": "192.168.1.1", "outcome": "Answered", "ms": 4.2, "records": ["93.184.215.14"] }]
+    "dns": [{ "server": "192.168.1.1", "outcome": "Answered", "ms": 4.2, "records": ["93.184.215.14"] }],
+    "wifi": {
+      "state": "Ready", "carriesNetwork": true, "scannedAt": "...",
+      "connection": { "name": "Home", "signalDbm": -52, "band": "Ghz5", "channel": 100, "widthMhz": 80, "receiveMbps": 720.5, "sendMbps": 648.5, "generation": 6, "security": "Wpa3" },
+      "nearby": [{ "name": null, "signalDbm": -70, "band": "Ghz2", "channel": 6, "widthMhz": 20, "security": "Wpa2", "isConnected": false, "isOwn": false }]
+    }
   }
 }
 ```
 
 Only the fields of the tool are set; the example shows all of them. `address` is the one that was contacted. A null ping or hop got no answer. `dns` holds first the DNS server of the agent PC and then `1.1.1.1`. Records are untrusted text, cleaned and cut to 200 characters. `error` is set when the status is `Failed`, and `result` when it is `Completed`. A completed `WakeOnLan` means that the packet was sent, not that the device woke up.
+
+In `wifi`, every state but `Ready` comes without the rest. `connection` is null when the adapter is not connected, and `carriesNetwork` is false when the agent reaches the home network over another adapter. `nearby` has one item for each access point, the connected one first and then the strongest, at most 100. It is null when the adapter could not scan yet. `isOwn` means the same name as the connected network. A null `name` is a hidden network, and a null `generation` a standard older than Wi-Fi 4. Names are untrusted text. There are no BSSIDs.
 
 The dashboard asks for the result until it is there. Tools send no `changed`.
 
@@ -230,13 +241,13 @@ Waits up to 10 seconds for a tool request, then answers 204. Otherwise 200, and 
 { "id": "guid", "type": "DnsLookup", "subnet": "192.168.1.0/24", "target": "example.com", "recordType": "A" }
 ```
 
-`target` is the MAC address for `WakeOnLan`. The agent polls only when the heartbeat answer has `toolRequests`. 404 for an unknown agent.
+`target` is the MAC address for `WakeOnLan`, and only a label for `Wifi`. The agent polls only when the heartbeat answer has `toolRequests`. 404 for an unknown agent.
 
 A request that no agent takes within 6 seconds fails with a message about updating the agent. One without a result after 20 seconds fails too.
 
 ### POST /agents/tools/{id}/result
 
-`{ "agentId": "guid", "error": null, "address": null, "pings": null, "hops": null, "reached": false, "dns": null }`, with the fields of `result` above. At most 10 pings, 30 hops and 2 DNS answers with 20 records each. 204, or 409 when the request is not running for this agent.
+`{ "agentId": "guid", "error": null, "address": null, "pings": null, "hops": null, "reached": false, "dns": null, "wifi": null }`, with the fields of `result` above. At most 10 pings, 30 hops and 2 DNS answers with 20 records each, and 100 Wi-Fi networks. 204, or 409 when the request is not running for this agent.
 
 ### GET /agents/jobs/next?agentId={guid}
 

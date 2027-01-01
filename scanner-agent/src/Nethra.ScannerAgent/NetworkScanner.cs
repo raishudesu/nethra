@@ -39,12 +39,16 @@ public sealed class NetworkScanner : INetworkScanner, IDisposable
 
     private readonly string? _adapterName;
     private readonly ILogger<NetworkScanner> _logger;
+    // A Wi-Fi scan leaves the channel for moments, which would look like a bad connection in a measurement.
+    private readonly SemaphoreSlim _line = new(1, 1);
+    private readonly WifiReader _wifi;
     private volatile LocalNetwork? _known;
 
     public NetworkScanner(IOptions<AgentOptions> options, ILogger<NetworkScanner> logger)
     {
         _adapterName = options.Value.AdapterName;
         _logger = logger;
+        _wifi = new WifiReader(() => new Wlan(), _line);
         NetworkChange.NetworkAddressChanged += ForgetGateway;
     }
 
@@ -107,14 +111,29 @@ public sealed class NetworkScanner : INetworkScanner, IDisposable
     public async Task<SpeedResult> MeasureSpeedAsync(CancellationToken cancellationToken)
     {
         using var handler = new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(10) };
-        return await SpeedTest.RunAsync(handler, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(6), cancellationToken);
+        return await WithLineAsync(() => SpeedTest.RunAsync(handler, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(6), cancellationToken), cancellationToken);
     }
 
     public Task<ConnectionSample> MeasureConnectionAsync(LocalNetwork network, CancellationToken cancellationToken) =>
-        ConnectionProbe.MeasureAsync(network, cancellationToken);
+        WithLineAsync(() => ConnectionProbe.MeasureAsync(network, cancellationToken), cancellationToken);
 
-    public Task<ToolResult> RunToolAsync(LocalNetwork network, ToolRequest request, CancellationToken cancellationToken) =>
-        NetworkTools.RunAsync(network, request, cancellationToken);
+    public async Task<ToolResult> RunToolAsync(LocalNetwork network, ToolRequest request, CancellationToken cancellationToken) =>
+        request.Type == "Wifi"
+            ? new ToolResult(Wifi: await _wifi.ReadAsync(network.Name, cancellationToken))
+            : await NetworkTools.RunAsync(network, request, cancellationToken);
+
+    private async Task<T> WithLineAsync<T>(Func<Task<T>> measure, CancellationToken cancellationToken)
+    {
+        await _line.WaitAsync(cancellationToken);
+        try
+        {
+            return await measure();
+        }
+        finally
+        {
+            _line.Release();
+        }
+    }
 
     private static Task<IReadOnlyDictionary<IPAddress, T>> Nothing<T>() =>
         Task.FromResult<IReadOnlyDictionary<IPAddress, T>>(new Dictionary<IPAddress, T>());

@@ -73,6 +73,8 @@ public sealed class ToolTests(PostgresFixture postgres) : IAsyncLifetime
     [InlineData("""{ "type": "DnsLookup", "target": "1.1.1.1", "recordType": "A" }""")]
     [InlineData("""{ "type": "WakeOnLan", "target": "AA:BB:CC:DD:EE:FF" }""")]
     [InlineData("""{ "type": "WakeOnLan" }""")]
+    [InlineData("""{ "type": "Wifi", "target": "example.com" }""")]
+    [InlineData("""{ "type": "Wifi", "recordType": "A" }""")]
     [InlineData("""{ "type": "Shell", "target": "example.com" }""")]
     public async Task Bad_requests_are_refused(string body)
     {
@@ -103,7 +105,7 @@ public sealed class ToolTests(PostgresFixture postgres) : IAsyncLifetime
 
         var done = await _app.GetAsync($"/tools/{run["id"]}");
         Assert.Equal("Completed", (string?)done["status"]);
-        Assert.Equal("""{"address":"93.184.215.14","pings":[12.5,null],"hops":null,"reached":false,"dns":null}""", done["result"]!.ToJsonString());
+        Assert.Equal("""{"address":"93.184.215.14","pings":[12.5,null],"hops":null,"reached":false,"dns":null,"wifi":null}""", done["result"]!.ToJsonString());
         Assert.Single((await _app.GetAsync("/scans")).AsArray());
 
         _app.Clock.Advance(601);
@@ -137,6 +139,40 @@ public sealed class ToolTests(PostgresFixture postgres) : IAsyncLifetime
         })).StatusCode);
         var answer = (await _app.GetAsync($"/tools/{run["id"]}"))["result"]!["dns"]![0]!;
         Assert.Equal(["v=spf1 -all", new string('x', 200)], answer["records"]!.AsArray().Select(r => (string?)r));
+    }
+
+    [Fact]
+    public async Task Wifi_names_are_cleaned_and_bad_reports_refused()
+    {
+        var run = await StartAsync(new { type = "Wifi" });
+        Assert.Equal("Wifi", (string?)(await NethraApp.ReadAsync(await ClaimAsync()))["type"]);
+
+        object Network(string? name = "a", int signalDbm = -50, string band = "Ghz5", int channel = 36) =>
+            new { name, signalDbm, band, channel, security = "Wpa2" };
+        object Report(params object?[] nearby) => new { agentId = _app.AgentId, wifi = new { state = "Ready", nearby } };
+        object[] bad =
+        [
+            new { agentId = _app.AgentId, wifi = new { state = "Broken" } },
+            new { agentId = _app.AgentId, wifi = new { state = "Ready", connection = new { security = "Wpa2", receiveMbps = -1, sendMbps = 1 } } },
+            Report([null]),
+            Report(Network(signalDbm: 5)),
+            Report(Network(band: "Ghz60")),
+            Report(Network(channel: 0)),
+            Report([.. Enumerable.Repeat(Network(), 101)]),
+        ];
+        foreach (var body in bad)
+            Assert.Equal(HttpStatusCode.BadRequest, (await SubmitAsync(run, body)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await SubmitAsync(run, Report(Network("<b>Free\u202E\n"), Network("\u0007"), Network(null)))).StatusCode);
+        var wifi = (await _app.GetAsync($"/tools/{run["id"]}"))["result"]!["wifi"]!;
+        Assert.Equal("Ready", (string?)wifi["state"]);
+        Assert.Equal(["<b>Free", null, null], wifi["nearby"]!.AsArray().Select(n => (string?)n!["name"]));
+
+        var refused = await StartAsync(new { type = "Wifi" });
+        await ClaimAsync();
+        await SubmitAsync(refused, new { agentId = _app.AgentId, wifi = new { state = "Refused" } });
+        Assert.Equal("""{"state":"Refused","connection":null,"carriesNetwork":false,"scannedAt":null,"nearby":null}""",
+            (await _app.GetAsync($"/tools/{refused["id"]}"))["result"]!["wifi"]!.ToJsonString());
     }
 
     [Fact]
