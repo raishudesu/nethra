@@ -69,7 +69,19 @@ export type Settings = {
   quickScanSeconds: number;
   fullScanSeconds: number;
   offlineThreshold: number;
+  goneAfterHours: number;
   serviceInspectionEnabled: boolean;
+};
+
+export type AlertType = "NewDevice" | "UntrustedOnline" | "DeviceGone";
+export type Alert = {
+  id: string;
+  deviceId: string;
+  deviceName: string;
+  ipAddress: string;
+  type: AlertType;
+  createdAt: string;
+  readAt: string | null;
 };
 
 export type SpeedTest = { scanId: string; measuredAt: string; downloadMbps: number; uploadMbps: number; latencyMs: number };

@@ -58,6 +58,11 @@ public static class SubmitResults
         // An earlier attempt can have stored its results and failed after that.
         await db.DeviceObservations.Where(o => o.ScanId == scan.Id).ExecuteDeleteAsync(ct);
 
+        // Everything is new in the first scan of a network, so that is no reason for alerts.
+        var hasBaseline = await db.Devices.AnyAsync(d => d.NetworkId == network.Id, ct);
+        var now = clock.GetUtcNow();
+        void AddAlert(Device device, AlertType type) => db.Alerts.Add(new Alert { DeviceId = device.Id, Type = type, CreatedAt = now });
+
         foreach (var sighting in sightings)
         {
             // A router can answer for several addresses. Its gateway address is the useful one to show.
@@ -66,6 +71,12 @@ public static class SubmitResults
             {
                 device = Device.Discover(network.Id, sighting.Key, ipAddresses[0], observedAt);
                 db.Devices.Add(device);
+                if (hasBaseline)
+                    AddAlert(device, AlertType.NewDevice);
+            }
+            else if (device is { Status: DeviceStatus.Offline, TrustStatus: TrustStatus.Untrusted })
+            {
+                AddAlert(device, AlertType.UntrustedOnline);
             }
 
             device.Observe(

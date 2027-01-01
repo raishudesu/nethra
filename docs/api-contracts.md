@@ -78,7 +78,22 @@ At most 10 failed attempts are allowed per minute, counted for all clients toget
 | GET | `/settings` | | `Settings` |
 | PUT | `/settings` | `Settings`, complete | `Settings`; 400 if a value is missing or out of range |
 
-`Settings`: `{ "quickScanSeconds": 60, "fullScanSeconds": 300, "offlineThreshold": 3, "serviceInspectionEnabled": false }`. The intervals are from 10 to 86400, the threshold from 1 to 100. The environment variables only fill these at the first start. Changes apply at once.
+`Settings`: `{ "quickScanSeconds": 60, "fullScanSeconds": 300, "offlineThreshold": 3, "goneAfterHours": 24, "serviceInspectionEnabled": false }`. The intervals are from 10 to 86400, the threshold from 1 to 100, and `goneAfterHours` from 0 (never) to 8760. The environment variables only fill these at the first start. Changes apply at once.
+
+### Alerts
+
+| Method | Path | Body | Returns |
+| --- | --- | --- | --- |
+| GET | `/alerts` | | `Alert[]`, newest first, at most 100 |
+| POST | `/alerts/read` | `{ "until": "..." }` | 204. Marks alerts created up to that time as read. |
+
+`Alert`: `{ "id", "deviceId", "deviceName", "ipAddress", "type", "createdAt", "readAt" }`. `readAt` is null while it is unread.
+
+| Type | Created when |
+| --- | --- |
+| `NewDevice` | A scan finds a device for the first time. The first scan of a network creates none. |
+| `UntrustedOnline` | An untrusted device comes back online |
+| `DeviceGone` | A completed scan misses a trusted device that went offline at least `goneAfterHours` ago. Once for each absence. |
 
 ### Speed tests
 

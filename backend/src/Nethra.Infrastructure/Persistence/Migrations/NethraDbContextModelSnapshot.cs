@@ -51,6 +51,33 @@ namespace Nethra.Infrastructure.Persistence.Migrations
                     b.ToTable("Agents");
                 });
 
+            modelBuilder.Entity("Nethra.Domain.Entities.Alert", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("ReadAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("DeviceId", "CreatedAt");
+
+                    b.ToTable("Alerts");
+                });
+
             modelBuilder.Entity("Nethra.Domain.Entities.Device", b =>
                 {
                     b.Property<Guid>("Id")
@@ -311,6 +338,9 @@ namespace Nethra.Infrastructure.Persistence.Migrations
                     b.Property<int>("FullScanSeconds")
                         .HasColumnType("integer");
 
+                    b.Property<int>("GoneAfterHours")
+                        .HasColumnType("integer");
+
                     b.Property<int>("OfflineThreshold")
                         .HasColumnType("integer");
 
@@ -354,6 +384,17 @@ namespace Nethra.Infrastructure.Persistence.Migrations
                         .HasForeignKey("NetworkId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Nethra.Domain.Entities.Alert", b =>
+                {
+                    b.HasOne("Nethra.Domain.Entities.Device", "Device")
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Device");
                 });
 
             modelBuilder.Entity("Nethra.Domain.Entities.Device", b =>

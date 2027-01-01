@@ -9,6 +9,7 @@ PostgreSQL, created by the EF Core migrations in `backend/src/Nethra.Infrastruct
 | `Devices` | A device on a network | Unique by network and MAC address. Holds the current state, the advertised data and the open ports. |
 | `DeviceAddresses` | A stay of a device on an IP address | Added, never overwritten |
 | `DeviceEvents` | Something that happened to a device | Discovered, online, offline, address or trust changed |
+| `Alerts` | An alert about a device | `ReadAt` is null while it is unread |
 | `Scans` | A scan, port inspection or speed test | Also the job queue. `IX_Scans_OneActivePerNetwork` allows one pending or running row for each network. |
 | `DeviceObservations` | A scan that found a device | Deleted after 30 days. A completed scan without a row for a device missed it. |
 | `SpeedTests` | The result of a speed test | Shares its key with the scan |
