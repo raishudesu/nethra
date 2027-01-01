@@ -14,6 +14,7 @@ public class NethraDbContext(DbContextOptions<NethraDbContext> options) : DbCont
     public DbSet<DeviceEvent> DeviceEvents => Set<DeviceEvent>();
     public DbSet<Scan> Scans => Set<Scan>();
     public DbSet<DeviceObservation> DeviceObservations => Set<DeviceObservation>();
+    public DbSet<Alert> Alerts => Set<Alert>();
     public DbSet<SpeedTest> SpeedTests => Set<SpeedTest>();
     public DbSet<Settings> Settings => Set<Settings>();
 
@@ -92,6 +93,13 @@ public class NethraDbContext(DbContextOptions<NethraDbContext> options) : DbCont
             observation.HasIndex(o => o.ObservedAt);
             observation.HasOne<Scan>().WithMany().HasForeignKey(o => o.ScanId);
             observation.HasOne<Device>().WithMany().HasForeignKey(o => o.DeviceId);
+        });
+
+        modelBuilder.Entity<Alert>(alert =>
+        {
+            alert.HasIndex(a => new { a.DeviceId, a.CreatedAt });
+            alert.HasIndex(a => a.CreatedAt);
+            alert.HasOne(a => a.Device).WithMany().HasForeignKey(a => a.DeviceId);
         });
 
         modelBuilder.Entity<SpeedTest>(speedTest =>

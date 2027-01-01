@@ -14,4 +14,6 @@ public enum ScanTrigger { Scheduled, Manual }
 
 public enum DiscoverySource { Arp, Icmp, Mdns, Ssdp }
 
+public enum AlertType { NewDevice, UntrustedOnline, DeviceGone }
+
 public enum DeviceEventType { Discovered, Online, Offline, IpChanged, TrustChanged }

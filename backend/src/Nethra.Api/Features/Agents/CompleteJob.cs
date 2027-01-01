@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Nethra.Infrastructure.Persistence;
 using Nethra.Api.Hubs;
 using Nethra.Domain;
+using Nethra.Domain.Entities;
 
 namespace Nethra.Api.Features.Agents;
 
@@ -47,12 +48,14 @@ public static class CompleteJob
             scan.Complete(now);
             if (scan.IsDiscovery)
             {
-                var threshold = (await db.GetSettingsAsync(ct)).OfflineThreshold;
+                var settings = await db.GetSettingsAsync(ct);
                 var missed = await db.Devices
                     .Where(d => d.NetworkId == scan.NetworkId && d.Status == DeviceStatus.Online && d.LastSeenScanId != scan.Id)
                     .ToListAsync(ct);
                 foreach (var device in missed)
-                    device.MissCycle(now, threshold);
+                    device.MissCycle(now, settings.OfflineThreshold);
+                if (settings.GoneAfterHours > 0)
+                    await AddGoneAlertsAsync(db, scan, now.AddHours(-settings.GoneAfterHours), now, ct);
             }
         }
 
@@ -60,5 +63,19 @@ public static class CompleteJob
         await transaction.CommitAsync(ct);
         await hub.NotifyChangedAsync();
         return Results.NoContent();
+    }
+
+    /// <summary>Runs after a scan that missed them, so time when this PC was off does not make a device look gone.</summary>
+    private static async Task AddGoneAlertsAsync(
+        NethraDbContext db, Scan scan, DateTimeOffset offlineBefore, DateTimeOffset now, CancellationToken ct)
+    {
+        var gone = await db.Devices
+            .Where(d => d.NetworkId == scan.NetworkId && d.Status == DeviceStatus.Offline && d.TrustStatus == TrustStatus.Trusted
+                && d.LastSeenScanId != scan.Id
+                && !db.DeviceEvents.Any(e => e.DeviceId == d.Id && e.Type == DeviceEventType.Offline && e.OccurredAt > offlineBefore)
+                && !db.Alerts.Any(a => a.DeviceId == d.Id && a.Type == AlertType.DeviceGone && a.CreatedAt > d.LastSeenAt))
+            .Select(d => d.Id)
+            .ToListAsync(ct);
+        db.Alerts.AddRange(gone.Select(id => new Alert { DeviceId = id, Type = AlertType.DeviceGone, CreatedAt = now }));
     }
 }

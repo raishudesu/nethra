@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
+import { AlertNotifier } from "@/features/alerts/notifications";
+import { useAlerts } from "@/features/alerts/queries";
 import { useSignOut } from "@/features/auth/queries";
 import { useOverview } from "@/features/overview/queries";
 import { ApiError } from "@/lib/api";
@@ -11,6 +13,7 @@ import { Brand, Time } from "./ui";
 
 const pages = [
   { href: "/overview", label: "Overview" },
+  { href: "/alerts", label: "Alerts" },
   { href: "/devices", label: "Devices" },
   { href: "/topology", label: "Topology" },
   { href: "/scans", label: "Scans" },
@@ -19,7 +22,7 @@ const pages = [
   { href: "/settings", label: "Settings" },
 ] as const;
 
-function NavLinks({ path }: { path: string }) {
+function NavLinks({ path, unread = 0 }: { path: string; unread?: number }) {
   return pages.map(({ href, label }) => (
     <Link
       key={href}
@@ -28,12 +31,16 @@ function NavLinks({ path }: { path: string }) {
       className="border-b-2 border-transparent px-2.5 py-3 text-dim hover:text-ink aria-[current]:border-accent aria-[current]:font-semibold aria-[current]:text-ink"
     >
       {label}
+      {href === "/alerts" && unread > 0 && (
+        <span className="ml-1.5 rounded-sm bg-accent px-1.5 font-mono text-on-accent">{unread}<span className="sr-only"> unread</span></span>
+      )}
     </Link>
   ));
 }
 
 function CurrentNavLinks() {
-  return <NavLinks path={usePathname()} />;
+  const { data } = useAlerts();
+  return <NavLinks path={usePathname()} unread={data?.filter((alert) => !alert.readAt).length} />;
 }
 
 function Notice() {
@@ -95,6 +102,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
         )}
         <Notice />
+        <AlertNotifier />
         {children}
       </main>
     </>

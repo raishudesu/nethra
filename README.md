@@ -136,6 +136,14 @@ Off by default. Turn it on under Settings in the dashboard to get an "Inspect po
 
 The scan intervals, the number of missed scans before a device is offline, and port inspection are changed on the Settings page. `QUICK_SCAN_SECONDS`, `FULL_SCAN_SECONDS` and `SERVICE_INSPECTION_ENABLED` in `.env` are only used at the first start with an empty database, or at the first start after an upgrade from a version without this page.
 
+## Alerts
+
+The Alerts page lists new devices, untrusted devices that come online, and trusted devices that stay offline for a day (the time is on the Settings page). "Turn on notifications" there also shows them as Windows notifications.
+
+- The dashboard must be open in the browser, if only as a pinned tab in the background. The scanner service cannot show notifications, because Windows services have no access to the desktop.
+- Use `http://localhost:3000` on this PC. On another device the browser only allows notifications when it trusts the certificate, and Android browsers do not show them.
+- If nothing appears, check that Windows allows notifications for the browser and that Do not disturb is off.
+
 ## Speed test
 
 The Speed test page measures the internet connection of the PC that runs the scanner agent. It runs only when you start it, and can use several hundred megabytes on a fast line. The test data goes to and from `speed.cloudflare.com`, so Cloudflare sees your public IP address.
@@ -160,4 +168,4 @@ cd ../frontend; pnpm install; pnpm test; pnpm lint; pnpm typecheck
 - A sleeping device can miss a scan. It is shown as offline after 3 missed scans in a row, or the number you choose under Settings.
 - Names and models are only known for devices that announce them over mDNS or SSDP. Any device can announce a false name.
 - The topology page shows which devices share the network with the router. A scan cannot see switches, access points or cables.
-- Which scan found which device is kept for 30 days. Old scans, events and speed tests are never deleted.
+- Which scan found which device is kept for 30 days. Old scans, events, alerts and speed tests are never deleted.

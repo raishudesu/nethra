@@ -9,5 +9,8 @@ public class Settings
 
     /// <summary>The number of completed scans in a row that must miss a device before it is offline.</summary>
     public int OfflineThreshold { get; set; } = 3;
+
+    /// <summary>The hours a trusted device must be offline before there is an alert. 0 turns these alerts off.</summary>
+    public int GoneAfterHours { get; set; } = 24;
     public bool ServiceInspectionEnabled { get; set; }
 }

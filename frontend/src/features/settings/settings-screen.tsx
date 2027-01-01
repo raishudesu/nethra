@@ -9,6 +9,7 @@ const numbers = [
   { name: "quickScanSeconds", label: "Quick scan every (seconds)", min: 10, max: 86400 },
   { name: "fullScanSeconds", label: "Full scan every (seconds)", min: 10, max: 86400 },
   { name: "offlineThreshold", label: "Offline after this many missed scans in a row", min: 1, max: 100 },
+  { name: "goneAfterHours", label: "Alert when a trusted device is offline for this many hours (0 is never)", min: 0, max: 8760 },
 ] as const;
 
 type Draft = Partial<Record<(typeof numbers)[number]["name"], string>> & { serviceInspectionEnabled?: boolean };
@@ -31,6 +32,7 @@ function SettingsForm({ settings }: { settings: Settings }) {
       quickScanSeconds: Number(draft.quickScanSeconds ?? settings.quickScanSeconds),
       fullScanSeconds: Number(draft.fullScanSeconds ?? settings.fullScanSeconds),
       offlineThreshold: Number(draft.offlineThreshold ?? settings.offlineThreshold),
+      goneAfterHours: Number(draft.goneAfterHours ?? settings.goneAfterHours),
       serviceInspectionEnabled: draft.serviceInspectionEnabled ?? settings.serviceInspectionEnabled,
     }, { onSuccess: () => setDraft({}) });
   };
@@ -74,7 +76,7 @@ export function SettingsScreen() {
   return (
     <>
       <h1 className="mb-4 text-xl font-semibold">Settings</h1>
-      <Panel title="Scanning">
+      <Panel title="Scanning and alerts">
         <QueryView query={settings}>{(data) => <SettingsForm settings={data} />}</QueryView>
       </Panel>
     </>
