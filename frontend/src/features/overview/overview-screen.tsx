@@ -5,6 +5,7 @@ import { Empty, Panel, QueryView, Time } from "@/components/ui";
 import { EventList } from "../devices/event-list";
 import { useDevices } from "../devices/queries";
 import { UnknownDevices } from "../devices/review-list";
+import { RouterNotice } from "../security/router-panel";
 import { ScanControls } from "../scans/scan-controls";
 import { NetworkActivity } from "./activity";
 import { AddressMap } from "./address-map";
@@ -28,6 +29,7 @@ export function OverviewScreen() {
     <QueryView query={overview}>
       {({ network, agent, activeScan, recentEvents, ...counts }) => (
         <>
+          {network && <RouterNotice />}
           <div className="mb-4 flex flex-wrap items-baseline gap-x-4 gap-y-1">
             <h1 className="text-xl font-semibold wrap-anywhere">{network?.name ?? "Overview"}</h1>
             {network && (

@@ -59,6 +59,9 @@ namespace Nethra.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("Detail")
+                        .HasColumnType("text");
+
                     b.Property<Guid?>("DeviceId")
                         .HasColumnType("uuid");
 
@@ -122,6 +125,9 @@ namespace Nethra.Infrastructure.Persistence.Migrations
                     b.PrimitiveCollection<List<string>>("AdvertisedServices")
                         .IsRequired()
                         .HasColumnType("text[]");
+
+                    b.PrimitiveCollection<List<int>>("BaselineTcpPorts")
+                        .HasColumnType("integer[]");
 
                     b.Property<int>("CurrentIpMisses")
                         .HasColumnType("integer");
@@ -264,6 +270,10 @@ namespace Nethra.Infrastructure.Persistence.Migrations
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
+
+                    b.PrimitiveCollection<List<string>>("AcceptedGatewayMacs")
+                        .IsRequired()
+                        .HasColumnType("text[]");
 
                     b.Property<string>("GatewayIp")
                         .IsRequired()

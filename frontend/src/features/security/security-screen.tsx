@@ -6,6 +6,8 @@ import { deviceName } from "../devices/device";
 import { StatusLabel, TrustLabel } from "../devices/labels";
 import { useDevices } from "../devices/queries";
 import { ReviewList, UnknownDevices } from "../devices/review-list";
+import { PortsToCheck } from "./ports-to-check";
+import { RouterPanel } from "./router-panel";
 
 export function SecurityScreen() {
   const devices = useDevices();
@@ -24,6 +26,8 @@ export function SecurityScreen() {
           </QueryView>
         </Panel>
         <UnknownDevices />
+        <RouterPanel />
+        <PortsToCheck />
         <Panel title="Open ports" className="lg:col-span-2">
           <QueryView query={devices}>
             {(all) => {

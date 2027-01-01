@@ -18,7 +18,7 @@ export function AlertsScreen() {
             <NotificationSettings alerts={list} />
             <Panel title="Latest 100 alerts">
               {list.length === 0 ? (
-                <Empty>No alerts yet. You get one for a new device, for an untrusted device that comes online, for a trusted device that stays away, and when the internet connection fails.</Empty>
+                <Empty>No alerts yet. You get one for a new device, for an untrusted device that comes online, for a trusted device that stays away, when the internet connection fails, when an inspection finds a new open port, and when another router answers.</Empty>
               ) : (
                 <>
                   <div className="border-b border-line px-4 py-3">

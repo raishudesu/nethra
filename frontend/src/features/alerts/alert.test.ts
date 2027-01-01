@@ -13,5 +13,9 @@ test("alertsSince leaves out read alerts and those already shown", () => {
   ];
   assert.deepEqual(alertsSince(list, "2027-01-01T10:00:01.123456+00:00").map(({ id }) => id), ["new"]);
   assert.deepEqual(alertSubject(list[0]), { href: "/devices/d", text: "TV (192.168.1.7)" });
-  assert.equal(alertSubject({ ...list[0], deviceId: null, deviceName: null, ipAddress: null }).href, "/connection");
+  assert.equal(alertSubject({ ...list[0], type: "NewOpenPorts", detail: "23" }).text, "TV (192.168.1.7), port 23");
+  assert.equal(alertSubject({ ...list[0], type: "NewOpenPorts", detail: "23, 445" }).text, "TV (192.168.1.7), ports 23, 445");
+  const network = { ...list[0], deviceId: null, deviceName: null, ipAddress: null };
+  assert.equal(alertSubject({ ...network, type: "InternetDown" }).href, "/connection");
+  assert.deepEqual(alertSubject({ ...network, type: "RouterChanged", detail: "00:00:03:00:00:99" }), { href: "/security", text: "Router 00:00:03:00:00:99" });
 });

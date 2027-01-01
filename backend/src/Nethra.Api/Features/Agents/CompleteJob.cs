@@ -11,6 +11,8 @@ public record CompleteJobRequest(Guid AgentId, int Attempt, bool Succeeded, stri
 
 public static class CompleteJob
 {
+    private static readonly TimeSpan PortQuietTime = TimeSpan.FromDays(30);
+
     public static void Map(RouteGroupBuilder agents) =>
         agents.MapPost("/jobs/{scanId:guid}/complete", HandleAsync).Produces(StatusCodes.Status204NoContent);
 
@@ -57,12 +59,40 @@ public static class CompleteJob
                 if (settings.GoneAfterHours > 0)
                     await AddGoneAlertsAsync(db, scan, now.AddHours(-settings.GoneAfterHours), now, ct);
             }
+            else if (scan.ScanType == ScanType.Services)
+            {
+                await AddPortAlertAsync(db, scan, now, ct);
+            }
         }
 
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         await hub.NotifyChangedAsync();
         return Results.NoContent();
+    }
+
+    /// <summary>Only a completed inspection counts, so one that failed or was cancelled changes nothing.</summary>
+    private static async Task AddPortAlertAsync(NethraDbContext db, Scan scan, DateTimeOffset now, CancellationToken ct)
+    {
+        var device = await db.Devices.SingleAsync(d => d.Id == scan.TargetDeviceId, ct);
+        var added = device.CompleteInspection();
+        if (added.Count == 0)
+            return;
+
+        // Some ports come and go, such as those of a sleeping app. One alert for each is enough for a while.
+        var quietSince = now - PortQuietTime;
+        var recent = await db.Alerts
+            .Where(a => a.DeviceId == device.Id && a.Type == AlertType.NewOpenPorts && a.CreatedAt > quietSince)
+            .Select(a => a.Detail!)
+            .ToListAsync(ct);
+        var ports = added.Select(p => p.ToString()).Except(recent.SelectMany(d => d.Split(", "))).ToList();
+        if (ports.Count > 0)
+        {
+            db.Alerts.Add(new Alert
+            {
+                NetworkId = scan.NetworkId, DeviceId = device.Id, Type = AlertType.NewOpenPorts, CreatedAt = now, Detail = string.Join(", ", ports),
+            });
+        }
     }
 
     /// <summary>Runs after a scan that missed them, so time when this PC was off does not make a device look gone.</summary>

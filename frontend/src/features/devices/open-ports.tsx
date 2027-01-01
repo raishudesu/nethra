@@ -4,6 +4,7 @@ import type { DeviceDetail, DeviceServices, Overview } from "@/lib/types";
 import { useOverview } from "../overview/queries";
 import { useScans } from "../scans/queries";
 import { ActiveScan } from "../scans/scan-controls";
+import { PortWarnings } from "../security/ports-to-check";
 import { useDeviceServices, useInspectDevice } from "./queries";
 
 function Inspect({ device, overview: { activeScan, agent } }: { device: DeviceDetail; overview: Overview }) {
@@ -56,9 +57,11 @@ function Results({ inspectedAt, services }: DeviceServices) {
           </tbody>
         </table>
       )}
+      <PortWarnings openPorts={services.map(({ port }) => port)} />
       <p className="border-t border-line px-4 py-2 text-dim">
         Last inspected <Time iso={inspectedAt} />.
         {services.length > 0 && " The usual use comes from the port number. Nethra did not check what is running there."}
+        {" "}You get an alert when a later inspection finds another open port. Nethra inspects only when you ask.
       </p>
     </>
   );
