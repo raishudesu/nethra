@@ -17,6 +17,7 @@ Nethra is made for one home network and one administrator. It is not made to be 
 
 - Failed and successful sign-ins and changed settings are logged by the API: `docker logs nethra-api`.
 - Trust is a label. It does not block a device.
+- The connection monitor is on by default. Every 30 seconds it pings `1.1.1.1`, which belongs to Cloudflare, and asks the DNS server of the PC for `cloudflare.com`. Cloudflare can see from this that the public IP address is in use. The Settings page turns it off.
 - A speed test tells Cloudflare the public IP address. It runs only when a user starts it.
 - `LAN_BIND=0.0.0.0` opens port 3443 on every network this PC joins. The [README](../README.md) explains the risk.
 - The Docker volumes hold the certificate authority and the device data. Whoever can read them can use both.

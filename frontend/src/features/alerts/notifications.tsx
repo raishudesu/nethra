@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Panel } from "@/components/ui";
 import type { Alert } from "@/lib/types";
-import { alertLabels, alertsSince } from "./alert";
+import { alertLabels, alertsSince, alertSubject } from "./alert";
 import { useAlerts } from "./queries";
 
 // The creation time of the newest alert that this browser has shown. Missing while notifications are off.
@@ -60,7 +60,8 @@ export function AlertNotifier() {
       return;
     }
     for (const alert of alerts) {
-      show(alertLabels[alert.type], `${alert.deviceName} (${alert.ipAddress})`, alert.id, () => router.push(`/devices/${alert.deviceId}`));
+      const { href, text } = alertSubject(alert);
+      show(alertLabels[alert.type], text, alert.id, () => router.push(href));
     }
   }, [data, router]);
 

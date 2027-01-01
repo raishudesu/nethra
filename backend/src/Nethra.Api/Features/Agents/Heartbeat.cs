@@ -7,7 +7,7 @@ namespace Nethra.Api.Features.Agents;
 
 public record HeartbeatRequest(Guid AgentId, Guid? CurrentScanId = null);
 
-public record HeartbeatResponse(bool CancelCurrentScan);
+public record HeartbeatResponse(bool CancelCurrentScan, bool MonitorConnection);
 
 public static class Heartbeat
 {
@@ -23,12 +23,13 @@ public static class Heartbeat
             .ExecuteUpdateAsync(a => a.SetProperty(x => x.LastHeartbeatAt, now), ct);
         if (known == 0)
             return Results.Problem("The agent is not registered.", statusCode: StatusCodes.Status404NotFound);
+        var monitor = (await db.GetSettingsAsync(ct)).ConnectionMonitorEnabled;
         if (request.CurrentScanId is null)
-            return Results.Ok(new HeartbeatResponse(false));
+            return Results.Ok(new HeartbeatResponse(false, monitor));
 
         var renewed = await db.Scans
             .Where(s => s.Id == request.CurrentScanId && s.Status == ScanStatus.Running && s.AgentId == request.AgentId)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.LeaseExpiresAt, now + Scan.LeaseDuration), ct);
-        return Results.Ok(new HeartbeatResponse(renewed == 0));
+        return Results.Ok(new HeartbeatResponse(renewed == 0, monitor));
     }
 }

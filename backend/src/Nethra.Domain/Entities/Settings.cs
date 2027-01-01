@@ -13,4 +13,7 @@ public class Settings
     /// <summary>The hours a trusted device must be offline before there is an alert. 0 turns these alerts off.</summary>
     public int GoneAfterHours { get; set; } = 24;
     public bool ServiceInspectionEnabled { get; set; }
+
+    /// <summary>Whether the agent measures the internet connection all the time.</summary>
+    public bool ConnectionMonitorEnabled { get; set; } = true;
 }

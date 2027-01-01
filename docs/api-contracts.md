@@ -71,6 +71,19 @@ At most 10 failed attempts are allowed per minute, counted for all clients toget
 
 24 items, one for each hour, oldest first: `{ "start": "...", "scans": 60, "devices": 18 }`. `scans` counts completed quick and full scans, `devices` the different devices they found. With 0 scans, nothing is known about that hour.
 
+### GET /connection
+
+```json
+{
+  "enabled": true,
+  "latest": { "measuredAt": "...", "gatewayMs": 2.4, "internetMs": 18.1, "dnsMs": 21.7, "failure": null },
+  "hours": [{ "start": "...", "samples": 120, "gatewayMs": 2.5, "gatewayLost": 0, "internetMs": 18.4, "internetLost": 1, "dnsMs": 20.9, "dnsLost": 0 }],
+  "outages": [{ "id": "guid", "kind": "Internet", "startedAt": "...", "endedAt": null }]
+}
+```
+
+`latest` is null when the newest sample is older than 2 minutes: the state is then not known. `hours` has 24 items, oldest first, with the median latency of the samples that got an answer and the number that got none. With 0 samples, nothing is known about that hour. `outages` holds the latest 50, newest first, and `endedAt` is null while an outage lasts. `kind` and `failure` are `Router`, `Internet` or `Dns`.
+
 ### Settings
 
 | Method | Path | Body | Returns |
@@ -78,7 +91,7 @@ At most 10 failed attempts are allowed per minute, counted for all clients toget
 | GET | `/settings` | | `Settings` |
 | PUT | `/settings` | `Settings`, complete | `Settings`; 400 if a value is missing or out of range |
 
-`Settings`: `{ "quickScanSeconds": 60, "fullScanSeconds": 300, "offlineThreshold": 3, "goneAfterHours": 24, "serviceInspectionEnabled": false }`. The intervals are from 10 to 86400, the threshold from 1 to 100, and `goneAfterHours` from 0 (never) to 8760. The environment variables only fill these at the first start. Changes apply at once.
+`Settings`: `{ "quickScanSeconds": 60, "fullScanSeconds": 300, "offlineThreshold": 3, "goneAfterHours": 24, "serviceInspectionEnabled": false, "connectionMonitorEnabled": true }`. The intervals are from 10 to 86400, the threshold from 1 to 100, and `goneAfterHours` from 0 (never) to 8760. The environment variables only fill these at the first start. Changes apply at once.
 
 ### Alerts
 
@@ -87,13 +100,14 @@ At most 10 failed attempts are allowed per minute, counted for all clients toget
 | GET | `/alerts` | | `Alert[]`, newest first, at most 100 |
 | POST | `/alerts/read` | `{ "until": "..." }` | 204. Marks alerts created up to that time as read. |
 
-`Alert`: `{ "id", "deviceId", "deviceName", "ipAddress", "type", "createdAt", "readAt" }`. `readAt` is null while it is unread.
+`Alert`: `{ "id", "deviceId", "deviceName", "ipAddress", "type", "createdAt", "readAt" }`. `readAt` is null while it is unread. `deviceId`, `deviceName` and `ipAddress` are null when the alert is about the network itself (`InternetDown`).
 
 | Type | Created when |
 | --- | --- |
 | `NewDevice` | A scan finds a device for the first time. The first scan of a network creates none. |
 | `UntrustedOnline` | An untrusted device comes back online |
 | `DeviceGone` | A completed scan misses a trusted device that went offline at least `goneAfterHours` ago. Once for each absence. |
+| `InternetDown` | An outage of kind `Internet` or `Router` starts, or one of kind `Dns` turns into one. Once for each outage, and not when it was already over when its samples arrived. |
 
 ### Speed tests
 
@@ -161,7 +175,17 @@ Returns `{ "agentId": "guid", "networkId": "guid" }`. `gatewayMac` can be null. 
 
 Sent every 10 seconds, including during a scan. Body: `{ "agentId": "guid", "currentScanId": null }`.
 
-Returns `{ "cancelCurrentScan": false }`. When `currentScanId` is set, this renews the job lease, and `cancelCurrentScan` is true if that scan is no longer `Running`. An unknown agent returns 404, and the agent registers again.
+Returns `{ "cancelCurrentScan": false, "monitorConnection": true }`. `monitorConnection` is the setting `connectionMonitorEnabled`; an agent that does not get it, from an older API, must not measure. When `currentScanId` is set, this renews the job lease, and `cancelCurrentScan` is true if that scan is no longer `Running`. An unknown agent returns 404, and the agent registers again.
+
+### POST /agents/connection
+
+Samples of the connection, sent every 30 seconds while `monitorConnection` is true. At most 500.
+
+```json
+{ "agentId": "guid", "samples": [{ "measuredAt": "...", "gatewaySeen": true, "gatewayMs": 2.4, "internetMs": 18.1, "dnsMs": null }] }
+```
+
+A time is from 0 to 60000 milliseconds, and null when there was no answer. `gatewaySeen` is true when the router answered a ping or ARP. Returns 204. A sample is identified by the network and `measuredAt` in whole milliseconds, so sending it again changes nothing. Samples from more than a day ago or an hour ahead are ignored. An unknown agent returns 404.
 
 ### GET /agents/jobs/next?agentId={guid}
 
@@ -219,6 +243,10 @@ Body: `{ "agentId": "guid", "attempt": 1, "succeeded": true, "error": null }`. R
 - A speed test runs only when a user asks for it. The agent exchanges test data with `speed.cloudflare.com`, which therefore sees the public IP address of the network.
 - `Services` and `SpeedTest` scans do not count as cycles, do not touch online state, and do not count towards the schedule.
 
+- A sample fails as `Dns` when only DNS gave no answer, as `Internet` when `1.1.1.1` gave none, and as `Router` when the router was not seen either. 3 failed samples in a row are an outage. Its kind is the worst one that lasted for 3 samples in a row. It ends with the first good sample.
+- No samples means not known, never down. After 2 minutes without samples, an outage ends at its last failed sample, and failures before the gap do not count towards a new one.
+- Samples and outages are kept for 30 days.
+
 ## Real time
 
-SignalR hub at `/hubs/network`. One server-to-client message, `changed`, with no payload, sent after devices, scans, events or agent connectivity change. Clients refetch their data.
+SignalR hub at `/hubs/network`. One server-to-client message, `changed`, with no payload, sent after devices, scans, events, agent connectivity or outages change. Connection samples alone do not send it. Clients refetch their data.

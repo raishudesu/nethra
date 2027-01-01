@@ -14,6 +14,9 @@ public enum ScanTrigger { Scheduled, Manual }
 
 public enum DiscoverySource { Arp, Icmp, Mdns, Ssdp }
 
-public enum AlertType { NewDevice, UntrustedOnline, DeviceGone }
+public enum AlertType { NewDevice, UntrustedOnline, DeviceGone, InternetDown }
+
+/// <summary>The part of the connection that failed, from the mildest to the worst.</summary>
+public enum OutageKind { Dns, Internet, Router }
 
 public enum DeviceEventType { Discovered, Online, Offline, IpChanged, TrustChanged }

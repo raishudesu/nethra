@@ -28,7 +28,13 @@ public sealed class PostgresFixture : IAsyncLifetime
 
     /// <summary>The migration at startup creates the database, so every test gets its own.</summary>
     public string NewDatabase() =>
-        new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Database = $"test_{Guid.NewGuid():N}" }.ConnectionString;
+        new NpgsqlConnectionStringBuilder(_container.GetConnectionString())
+        {
+            Database = $"test_{Guid.NewGuid():N}",
+            // Every database has its own pool, and the idle connections of finished tests would use up the server's limit.
+            ConnectionIdleLifetime = 2,
+            ConnectionPruningInterval = 1,
+        }.ConnectionString;
 }
 
 public sealed class TestClock : TimeProvider

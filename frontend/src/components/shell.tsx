@@ -18,6 +18,7 @@ const pages = [
   { href: "/topology", label: "Topology" },
   { href: "/scans", label: "Scans" },
   { href: "/security", label: "Security" },
+  { href: "/connection", label: "Connection" },
   { href: "/speed-test", label: "Speed test" },
   { href: "/settings", label: "Settings" },
 ] as const;
@@ -83,7 +84,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <header className="border-b border-line bg-panel">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 px-4 sm:gap-x-6">
           <Brand />
-          <nav aria-label="Main" className="order-last -mx-2.5 flex w-full flex-wrap lg:order-none lg:mx-0 lg:w-auto">
+          <nav aria-label="Main" className="order-last -mx-2.5 flex w-full flex-wrap xl:order-none xl:mx-0 xl:w-auto">
             <Suspense fallback={<NavLinks path="" />}>
               <CurrentNavLinks />
             </Suspense>

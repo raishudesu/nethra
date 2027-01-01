@@ -19,7 +19,7 @@ public static class ReadAlerts
         var until = request.Until.ToUniversalTime();
         var now = clock.GetUtcNow();
         await db.Alerts
-            .Where(a => a.ReadAt == null && a.CreatedAt <= until && db.Networks.Any(n => n.IsActive && n.Id == a.Device.NetworkId))
+            .Where(a => a.ReadAt == null && a.CreatedAt <= until && db.Networks.Any(n => n.IsActive && n.Id == a.NetworkId))
             .ExecuteUpdateAsync(a => a.SetProperty(x => x.ReadAt, now), ct);
         await hub.NotifyChangedAsync();
         return Results.NoContent();

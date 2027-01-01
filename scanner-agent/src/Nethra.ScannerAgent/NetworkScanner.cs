@@ -21,6 +21,9 @@ public interface INetworkScanner
 
     /// <summary>Measures the internet connection of this PC.</summary>
     Task<SpeedResult> MeasureSpeedAsync(CancellationToken cancellationToken);
+
+    /// <summary>Takes one sample of the connection, which takes up to about 5 seconds.</summary>
+    Task<ConnectionSample> MeasureConnectionAsync(LocalNetwork network, CancellationToken cancellationToken);
 }
 
 public sealed class NetworkScanner : INetworkScanner, IDisposable
@@ -103,6 +106,9 @@ public sealed class NetworkScanner : INetworkScanner, IDisposable
         using var handler = new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(10) };
         return await SpeedTest.RunAsync(handler, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(6), cancellationToken);
     }
+
+    public Task<ConnectionSample> MeasureConnectionAsync(LocalNetwork network, CancellationToken cancellationToken) =>
+        ConnectionProbe.MeasureAsync(network, cancellationToken);
 
     private static Task<IReadOnlyDictionary<IPAddress, T>> Nothing<T>() =>
         Task.FromResult<IReadOnlyDictionary<IPAddress, T>>(new Dictionary<IPAddress, T>());

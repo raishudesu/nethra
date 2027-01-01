@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { formatHour } from "@/lib/format";
 
-export type HourBar = { start: string; /** Null when there was no scan. */ value: number | null; text: string };
+export type HourBar = { start: string; /** Null when nothing was measured. */ value: number | null; text: string };
 
 /** One bar for each hour. Pointing at a bar, or the arrow keys, show its text above the chart. */
 export function HourBars({ label, bars, max, idle }: { label: string; bars: HourBar[]; max: number; idle: string }) {

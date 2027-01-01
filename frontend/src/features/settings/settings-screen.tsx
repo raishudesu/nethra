@@ -12,7 +12,18 @@ const numbers = [
   { name: "goneAfterHours", label: "Alert when a trusted device is offline for this many hours (0 is never)", min: 0, max: 8760 },
 ] as const;
 
-type Draft = Partial<Record<(typeof numbers)[number]["name"], string>> & { serviceInspectionEnabled?: boolean };
+const switches = [
+  {
+    name: "connectionMonitorEnabled", label: "Monitor the internet connection",
+    help: "Every 30 seconds, the PC with the scanner agent pings your router and 1.1.1.1 (Cloudflare), and asks its DNS server for the address of cloudflare.com.",
+  },
+  {
+    name: "serviceInspectionEnabled", label: "Allow port inspection",
+    help: "Adds an \"Inspect ports\" button to each device. Nethra then tries a short list of ports, only when you ask. Use it only on networks you own.",
+  },
+] as const;
+
+type Draft = Partial<Record<(typeof numbers)[number]["name"], string>> & Partial<Record<(typeof switches)[number]["name"], boolean>>;
 
 function SettingsForm({ settings }: { settings: Settings }) {
   // Holds only what the user changed, so a background refetch cannot replace it.
@@ -24,7 +35,7 @@ function SettingsForm({ settings }: { settings: Settings }) {
   };
   const dirty =
     numbers.some(({ name }) => draft[name] !== undefined && draft[name] !== String(settings[name])) ||
-    (draft.serviceInspectionEnabled ?? settings.serviceInspectionEnabled) !== settings.serviceInspectionEnabled;
+    switches.some(({ name }) => (draft[name] ?? settings[name]) !== settings[name]);
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
     if (!dirty || save.isPending) return;
@@ -34,6 +45,7 @@ function SettingsForm({ settings }: { settings: Settings }) {
       offlineThreshold: Number(draft.offlineThreshold ?? settings.offlineThreshold),
       goneAfterHours: Number(draft.goneAfterHours ?? settings.goneAfterHours),
       serviceInspectionEnabled: draft.serviceInspectionEnabled ?? settings.serviceInspectionEnabled,
+      connectionMonitorEnabled: draft.connectionMonitorEnabled ?? settings.connectionMonitorEnabled,
     }, { onSuccess: () => setDraft({}) });
   };
 
@@ -48,19 +60,18 @@ function SettingsForm({ settings }: { settings: Settings }) {
           />
         </label>
       ))}
-      <label className="flex cursor-pointer items-baseline gap-2">
-        <input
-          type="checkbox" className="accent-accent" disabled={save.isPending}
-          checked={draft.serviceInspectionEnabled ?? settings.serviceInspectionEnabled}
-          onChange={(event) => change({ serviceInspectionEnabled: event.target.checked })}
-        />
-        <span>
-          Allow port inspection
-          <span className="block text-dim">
-            Adds an &quot;Inspect ports&quot; button to each device. Nethra then tries a short list of ports, only when you ask. Use it only on networks you own.
+      {switches.map(({ name, label, help }) => (
+        <label key={name} className="flex cursor-pointer items-baseline gap-2">
+          <input
+            type="checkbox" className="accent-accent" disabled={save.isPending}
+            checked={draft[name] ?? settings[name]} onChange={(event) => change({ [name]: event.target.checked })}
+          />
+          <span>
+            {label}
+            <span className="block text-dim">{help}</span>
           </span>
-        </span>
-      </label>
+        </label>
+      ))}
       <div className="flex flex-wrap items-center gap-2">
         <button className="btn btn-primary" disabled={!dirty || save.isPending}>{save.isPending ? "Saving…" : "Save"}</button>
         {dirty && !save.isPending && <button type="button" className="btn" onClick={() => { save.reset(); setDraft({}); }}>Undo changes</button>}
@@ -76,7 +87,7 @@ export function SettingsScreen() {
   return (
     <>
       <h1 className="mb-4 text-xl font-semibold">Settings</h1>
-      <Panel title="Scanning and alerts">
+      <Panel title="Scanning, monitoring and alerts">
         <QueryView query={settings}>{(data) => <SettingsForm settings={data} />}</QueryView>
       </Panel>
     </>

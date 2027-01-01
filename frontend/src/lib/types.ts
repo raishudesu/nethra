@@ -71,17 +71,41 @@ export type Settings = {
   offlineThreshold: number;
   goneAfterHours: number;
   serviceInspectionEnabled: boolean;
+  connectionMonitorEnabled: boolean;
 };
 
-export type AlertType = "NewDevice" | "UntrustedOnline" | "DeviceGone";
+export type AlertType = "NewDevice" | "UntrustedOnline" | "DeviceGone" | "InternetDown";
 export type Alert = {
   id: string;
-  deviceId: string;
-  deviceName: string;
-  ipAddress: string;
+  /** These three are null when the alert is about the network itself. */
+  deviceId: string | null;
+  deviceName: string | null;
+  ipAddress: string | null;
   type: AlertType;
   createdAt: string;
   readAt: string | null;
+};
+
+export type OutageKind = "Dns" | "Internet" | "Router";
+export type Outage = { id: string; kind: OutageKind; startedAt: string; endedAt: string | null };
+
+/** The median latency of each target in milliseconds, and how many samples got no answer. */
+export type ConnectionHour = {
+  start: string;
+  samples: number;
+  gatewayMs: number | null;
+  gatewayLost: number;
+  internetMs: number | null;
+  internetLost: number;
+  dnsMs: number | null;
+  dnsLost: number;
+};
+
+export type Connection = {
+  enabled: boolean;
+  latest: { measuredAt: string; gatewayMs: number | null; internetMs: number | null; dnsMs: number | null; failure: OutageKind | null } | null;
+  hours: ConnectionHour[];
+  outages: Outage[];
 };
 
 export type SpeedTest = { scanId: string; measuredAt: string; downloadMbps: number; uploadMbps: number; latencyMs: number };

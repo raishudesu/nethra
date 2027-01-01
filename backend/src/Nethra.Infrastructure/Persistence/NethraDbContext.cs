@@ -15,6 +15,8 @@ public class NethraDbContext(DbContextOptions<NethraDbContext> options) : DbCont
     public DbSet<Scan> Scans => Set<Scan>();
     public DbSet<DeviceObservation> DeviceObservations => Set<DeviceObservation>();
     public DbSet<Alert> Alerts => Set<Alert>();
+    public DbSet<ConnectionSample> ConnectionSamples => Set<ConnectionSample>();
+    public DbSet<Outage> Outages => Set<Outage>();
     public DbSet<SpeedTest> SpeedTests => Set<SpeedTest>();
     public DbSet<Settings> Settings => Set<Settings>();
 
@@ -99,7 +101,21 @@ public class NethraDbContext(DbContextOptions<NethraDbContext> options) : DbCont
         {
             alert.HasIndex(a => new { a.DeviceId, a.CreatedAt });
             alert.HasIndex(a => a.CreatedAt);
-            alert.HasOne(a => a.Device).WithMany().HasForeignKey(a => a.DeviceId);
+            alert.HasOne<Network>().WithMany().HasForeignKey(a => a.NetworkId);
+            alert.HasOne(a => a.Device).WithMany().HasForeignKey(a => a.DeviceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ConnectionSample>(sample =>
+        {
+            sample.HasKey(s => new { s.NetworkId, s.MeasuredAt });
+            sample.Ignore(s => s.Failure);
+            sample.HasOne<Network>().WithMany().HasForeignKey(s => s.NetworkId);
+        });
+
+        modelBuilder.Entity<Outage>(outage =>
+        {
+            outage.HasIndex(o => new { o.NetworkId, o.StartedAt });
+            outage.HasOne<Network>().WithMany().HasForeignKey(o => o.NetworkId);
         });
 
         modelBuilder.Entity<SpeedTest>(speedTest =>

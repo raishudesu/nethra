@@ -61,7 +61,7 @@ public static class SubmitResults
         // Everything is new in the first scan of a network, so that is no reason for alerts.
         var hasBaseline = await db.Devices.AnyAsync(d => d.NetworkId == network.Id, ct);
         var now = clock.GetUtcNow();
-        void AddAlert(Device device, AlertType type) => db.Alerts.Add(new Alert { DeviceId = device.Id, Type = type, CreatedAt = now });
+        void AddAlert(Device device, AlertType type) => db.Alerts.Add(new Alert { NetworkId = network.Id, DeviceId = device.Id, Type = type, CreatedAt = now });
 
         foreach (var sighting in sightings)
         {
