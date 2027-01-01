@@ -1,9 +1,10 @@
 using Microsoft.EntityFrameworkCore;
+using Nethra.Domain;
 using Nethra.Infrastructure.Persistence;
 
 namespace Nethra.Api.Features.SpeedTests;
 
-public record SpeedTestResponse(Guid ScanId, DateTimeOffset MeasuredAt, double DownloadMbps, double UploadMbps, double LatencyMs);
+public record SpeedTestResponse(Guid ScanId, DateTimeOffset MeasuredAt, double DownloadMbps, double UploadMbps, double LatencyMs, ScanTrigger Trigger);
 
 public static class GetSpeedTests
 {
@@ -11,9 +12,9 @@ public static class GetSpeedTests
 
     private static Task<List<SpeedTestResponse>> HandleAsync(NethraDbContext db, CancellationToken ct) =>
         db.SpeedTests
-            .Where(t => db.Scans.Any(s => s.Id == t.ScanId && db.Networks.Any(n => n.IsActive && n.Id == s.NetworkId)))
-            .OrderByDescending(t => t.MeasuredAt)
+            .Join(db.Scans.Where(s => db.Networks.Any(n => n.IsActive && n.Id == s.NetworkId)), t => t.ScanId, s => s.Id, (t, s) => new { t, s.Trigger })
+            .OrderByDescending(x => x.t.MeasuredAt)
             .Take(100)
-            .Select(t => new SpeedTestResponse(t.ScanId, t.MeasuredAt, t.DownloadMbps, t.UploadMbps, t.LatencyMs))
+            .Select(x => new SpeedTestResponse(x.t.ScanId, x.t.MeasuredAt, x.t.DownloadMbps, x.t.UploadMbps, x.t.LatencyMs, x.Trigger))
             .ToListAsync(ct);
 }

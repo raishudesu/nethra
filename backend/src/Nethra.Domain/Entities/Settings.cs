@@ -16,4 +16,10 @@ public class Settings
 
     /// <summary>Whether the agent measures the internet connection all the time.</summary>
     public bool ConnectionMonitorEnabled { get; set; } = true;
+
+    /// <summary>The hours between two speed tests. 0 means that only the user starts them, because a test uses a lot of data.</summary>
+    public int SpeedTestHours { get; set; }
+
+    /// <summary>The days after which old scans and events are deleted. 0 keeps them all.</summary>
+    public int HistoryDays { get; set; } = 365;
 }

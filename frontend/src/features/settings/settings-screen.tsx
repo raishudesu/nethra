@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, type SubmitEvent } from "react";
+import { useId, useState, type ReactNode, type SubmitEvent } from "react";
 import { ErrorText, Panel, QueryView } from "@/components/ui";
 import type { Settings } from "@/lib/types";
+import { monthlyGigabytes, testMegabytes } from "../speed-test/data-use";
+import { useSpeedTests } from "../speed-test/queries";
 import { useSaveSettings, useSettings } from "./queries";
 
 const numbers = [
@@ -23,22 +25,62 @@ const switches = [
   },
 ] as const;
 
-type Draft = Partial<Record<(typeof numbers)[number]["name"], string>> & Partial<Record<(typeof switches)[number]["name"], boolean>>;
+const speedTestChoices = [[0, "Never"], [6, "Every 6 hours"], [12, "Every 12 hours"], [24, "Every day"], [168, "Every week"]] as const;
+const historyChoices = [[90, "90 days"], [180, "180 days"], [365, "1 year"], [0, "Always"]] as const;
+
+function Choice({ label, choices, value, disabled, onChange, children }: {
+  label: string; choices: readonly (readonly [number, string])[]; value: number; disabled: boolean; onChange: (value: number) => void; children: ReactNode;
+}) {
+  const helpId = useId();
+  return (
+    <div>
+      <label className="block">
+        <span className="mb-1 block text-dim">{label}</span>
+        <select className="field" aria-describedby={helpId} disabled={disabled} value={value} onChange={(event) => onChange(Number(event.target.value))}>
+          {choices.map(([choice, text]) => <option key={choice} value={choice}>{text}</option>)}
+        </select>
+      </label>
+      <div id={helpId} className="mt-1 text-dim">{children}</div>
+    </div>
+  );
+}
+
+function DataUse({ hours }: { hours: number }) {
+  const last = useSpeedTests().data?.[0];
+  const megabytes = testMegabytes(last ?? { downloadMbps: 100, uploadMbps: 100 });
+  const month = (every: number) => `${monthlyGigabytes(megabytes, every).toLocaleString(undefined, { maximumSignificantDigits: 2 })} GB a month`;
+  return (
+    <>
+      A test uses the line fully for 16 seconds. {last ? "At the speed of your last test" : "On a line with 100 Mbps in each direction"}, that is
+      about {Math.round(megabytes).toLocaleString()} MB for each test, so {hours ? month(hours) : `${month(24)} with a test every day`}. Do not use this on a
+      connection with a data limit. The first test starts within minutes. A test that fails is tried 3 times, and then waits for the next turn.
+    </>
+  );
+}
+
+type Draft = { speedTestHours?: number; historyDays?: number } & Partial<Record<(typeof numbers)[number]["name"], string>> & Partial<Record<(typeof switches)[number]["name"], boolean>>;
 
 function SettingsForm({ settings }: { settings: Settings }) {
   // Holds only what the user changed, so a background refetch cannot replace it.
   const [draft, setDraft] = useState<Draft>({});
   const save = useSaveSettings();
+  const [asked, setAsked] = useState(false);
+  const speedTestHours = draft.speedTestHours ?? settings.speedTestHours;
+  const historyDays = draft.historyDays ?? settings.historyDays;
+  const deletes = historyDays !== 0 && (settings.historyDays === 0 || historyDays < settings.historyDays);
   const change = (part: Draft) => {
     save.reset();
+    setAsked(false);
     setDraft({ ...draft, ...part });
   };
   const dirty =
+    speedTestHours !== settings.speedTestHours || historyDays !== settings.historyDays ||
     numbers.some(({ name }) => draft[name] !== undefined && draft[name] !== String(settings[name])) ||
     switches.some(({ name }) => (draft[name] ?? settings[name]) !== settings[name]);
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
     if (!dirty || save.isPending) return;
+    if (deletes && !asked) return setAsked(true);
     save.mutate({
       quickScanSeconds: Number(draft.quickScanSeconds ?? settings.quickScanSeconds),
       fullScanSeconds: Number(draft.fullScanSeconds ?? settings.fullScanSeconds),
@@ -46,7 +88,9 @@ function SettingsForm({ settings }: { settings: Settings }) {
       goneAfterHours: Number(draft.goneAfterHours ?? settings.goneAfterHours),
       serviceInspectionEnabled: draft.serviceInspectionEnabled ?? settings.serviceInspectionEnabled,
       connectionMonitorEnabled: draft.connectionMonitorEnabled ?? settings.connectionMonitorEnabled,
-    }, { onSuccess: () => setDraft({}) });
+      speedTestHours,
+      historyDays,
+    }, { onSuccess: () => { setDraft({}); setAsked(false); } });
   };
 
   return (
@@ -72,9 +116,21 @@ function SettingsForm({ settings }: { settings: Settings }) {
           </span>
         </label>
       ))}
+      <Choice label="Start a speed test" choices={speedTestChoices} value={speedTestHours} disabled={save.isPending} onChange={(value) => change({ speedTestHours: value })}>
+        <DataUse hours={speedTestHours} />
+      </Choice>
+      <Choice label="Keep scans and events for" choices={historyChoices} value={historyDays} disabled={save.isPending} onChange={(value) => change({ historyDays: value })}>
+        Older scans and device events are deleted for good. Nethra keeps devices with their names, notes and tags, the latest event of each kind for each
+        device, address history, alerts and speed tests.
+      </Choice>
+      {asked && (
+        <p role="alert" className="font-semibold text-warn">
+          Scans and events older than {historyDays} days will be deleted within an hour. This cannot be undone.
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
-        <button className="btn btn-primary" disabled={!dirty || save.isPending}>{save.isPending ? "Saving…" : "Save"}</button>
-        {dirty && !save.isPending && <button type="button" className="btn" onClick={() => { save.reset(); setDraft({}); }}>Undo changes</button>}
+        <button className="btn btn-primary" disabled={!dirty || save.isPending}>{save.isPending ? "Saving…" : asked ? "Save and delete" : "Save"}</button>
+        {dirty && !save.isPending && <button type="button" className="btn" onClick={() => { save.reset(); setAsked(false); setDraft({}); }}>Undo changes</button>}
         <span role="status" className="text-dim">{save.isSuccess ? "Saved" : ""}</span>
       </div>
       <ErrorText error={save.error} />
@@ -87,7 +143,7 @@ export function SettingsScreen() {
   return (
     <>
       <h1 className="mb-4 text-xl font-semibold">Settings</h1>
-      <Panel title="Scanning, monitoring and alerts">
+      <Panel title="Scanning, monitoring, alerts and history">
         <QueryView query={settings}>{(data) => <SettingsForm settings={data} />}</QueryView>
       </Panel>
     </>

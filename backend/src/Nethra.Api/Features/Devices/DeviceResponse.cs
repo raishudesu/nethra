@@ -16,6 +16,8 @@ public class DeviceResponse(Device device, Network network)
     public string? FriendlyName => device.FriendlyName;
     public string? Manufacturer { get; } = FindManufacturer(device);
     public string? DeviceType => device.DeviceType;
+    public string? Note => device.Note;
+    public List<string> Tags => device.Tags;
     public bool IsGateway => network.IsGateway(device);
     public string? AdvertisedName => device.AdvertisedName;
     public string? Model => device.Model;

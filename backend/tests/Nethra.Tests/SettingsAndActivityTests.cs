@@ -19,14 +19,14 @@ public sealed class SettingsAndActivityTests(PostgresFixture postgres) : IAsyncL
         await using (var first = new NethraApp(connectionString) { Settings = { ["Nethra:QuickScanSeconds"] = "90" } })
         {
             Assert.Equal(
-                """{"quickScanSeconds":90,"fullScanSeconds":300,"offlineThreshold":3,"goneAfterHours":24,"serviceInspectionEnabled":false,"connectionMonitorEnabled":true}""",
+                """{"quickScanSeconds":90,"fullScanSeconds":300,"offlineThreshold":3,"goneAfterHours":24,"serviceInspectionEnabled":false,"connectionMonitorEnabled":true,"speedTestHours":0,"historyDays":365}""",
                 (await first.GetAsync("/settings")).ToJsonString());
             Assert.Equal(HttpStatusCode.OK, (await PutAsync(first, 120, 600, 5, true)).StatusCode);
         }
 
         await using var second = new NethraApp(connectionString);
         Assert.Equal(
-            """{"quickScanSeconds":120,"fullScanSeconds":600,"offlineThreshold":5,"goneAfterHours":24,"serviceInspectionEnabled":true,"connectionMonitorEnabled":true}""",
+            """{"quickScanSeconds":120,"fullScanSeconds":600,"offlineThreshold":5,"goneAfterHours":24,"serviceInspectionEnabled":true,"connectionMonitorEnabled":true,"speedTestHours":0,"historyDays":365}""",
             (await second.GetAsync("/settings")).ToJsonString());
         Assert.True((bool)(await second.GetAsync("/overview"))["serviceInspectionEnabled"]!);
     }
@@ -171,7 +171,7 @@ public sealed class SettingsAndActivityTests(PostgresFixture postgres) : IAsyncL
         app.Web.PutAsJsonAsync("/api/v1/settings", new
         {
             quickScanSeconds = quick, fullScanSeconds = full, offlineThreshold = threshold, goneAfterHours = 24, serviceInspectionEnabled = inspection,
-            connectionMonitorEnabled = true,
+            connectionMonitorEnabled = true, speedTestHours = 0, historyDays = 365,
         });
 
     private Task<HttpResponseMessage> SubmitSpeedAsync(Guid scanId, int attempt, double download) =>

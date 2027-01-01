@@ -7,10 +7,13 @@ using Nethra.Domain.Entities;
 
 namespace Nethra.Api.Features.Monitoring;
 
-/// <summary>Ends expired leases, deletes old measurements, reports agent connectivity changes and creates the scheduled scans.</summary>
+/// <summary>Ends expired leases, deletes old data, reports agent connectivity changes and creates the scheduled scans.</summary>
 public class NetworkMonitor(
     IServiceScopeFactory scopes, IHubContext<NetworkHub> hub, TimeProvider clock, ILogger<NetworkMonitor> logger) : BackgroundService
 {
+    /// <summary>Small enough to take well under a second. The next run, 2 seconds later, deletes the next batch.</summary>
+    public int CleanupBatch { get; set; } = 5000;
+
     private bool? _agentConnected;
     private DateTimeOffset _nextCleanup;
 
@@ -45,7 +48,8 @@ public class NetworkMonitor(
             var oldestSample = now - ConnectionSample.Retention;
             await db.ConnectionSamples.Where(s => s.MeasuredAt < oldestSample).ExecuteDeleteAsync(ct);
             await db.Outages.Where(o => o.LastFailedAt < oldestSample).ExecuteDeleteAsync(ct);
-            _nextCleanup = now.AddHours(1);
+            if (!await DeleteHistoryAsync(db, now, ct))
+                _nextCleanup = now.AddHours(1);
         }
 
         if (await db.GetActiveNetworkAsync(ct) is not { } network)
@@ -61,6 +65,29 @@ public class NetworkMonitor(
 
         if (agentConnected)
             await ScheduleScanAsync(db, network.Id, now, ct);
+    }
+
+    /// <summary>Deletes one batch of old scans and events, and returns whether there can be more.</summary>
+    private async Task<bool> DeleteHistoryAsync(NethraDbContext db, DateTimeOffset now, CancellationToken ct)
+    {
+        var days = (await db.GetSettingsAsync(ct)).HistoryDays;
+        if (days == 0)
+            return false;
+
+        var oldest = now.AddDays(-days);
+        // A speed test is stored with its scan, so that scan stays. A finished scan never becomes active again.
+        var scans = await db.Scans
+            .Where(s => s.CreatedAt < oldest && s.Status != ScanStatus.Pending && s.Status != ScanStatus.Running && !db.SpeedTests.Any(t => t.ScanId == s.Id))
+            .Take(CleanupBatch)
+            .ExecuteDeleteAsync(ct);
+        // The latest event of each type stays. It tells since when a device is offline, which the alerts about trusted devices need.
+        var events = await db.DeviceEvents
+            .Where(e => e.OccurredAt < oldest && db.DeviceEvents.Any(n => n.DeviceId == e.DeviceId && n.Type == e.Type && n.OccurredAt > e.OccurredAt))
+            .Take(CleanupBatch)
+            .ExecuteDeleteAsync(ct);
+        if (scans + events > 0)
+            logger.LogInformation("Deleted {Scans} scans and {Events} events that were older than {Days} days", scans, events, days);
+        return scans == CleanupBatch || events == CleanupBatch;
     }
 
     private async Task ExpireLeasesAsync(NethraDbContext db, DateTimeOffset now, CancellationToken ct)
@@ -98,6 +125,12 @@ public class NetworkMonitor(
         ScanType type;
         if (!await scans.AnyAsync(s => s.ScanType == ScanType.Full && s.Sources == null && s.CreatedAt > fullSince, ct))
             type = ScanType.Full;
+        // After a full scan that is due, because the network can still be away when this PC wakes up. Before a quick one, which is
+        // due so often that it could hold up the test for ever. Any earlier test counts, also one that failed, so the next one
+        // always waits for the whole interval.
+        else if (settings.SpeedTestHours > 0
+            && !await scans.AnyAsync(s => s.ScanType == ScanType.SpeedTest && s.CreatedAt > now.AddHours(-settings.SpeedTestHours), ct))
+            type = ScanType.SpeedTest;
         else if (!await scans.AnyAsync(s => (s.ScanType == ScanType.Quick || s.ScanType == ScanType.Full) && s.CreatedAt > quickSince, ct))
             type = ScanType.Quick;
         else

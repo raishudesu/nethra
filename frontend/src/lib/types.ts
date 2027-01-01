@@ -23,6 +23,8 @@ export type Device = {
   model?: string | null;
   detectedType?: DetectedType | null;
   openTcpPorts?: number[];
+  note?: string | null;
+  tags?: string[];
   status: DeviceStatus;
   trustStatus: TrustStatus;
   firstSeenAt: string;
@@ -72,6 +74,10 @@ export type Settings = {
   goneAfterHours: number;
   serviceInspectionEnabled: boolean;
   connectionMonitorEnabled: boolean;
+  /** 0 is never. */
+  speedTestHours: number;
+  /** 0 keeps everything. */
+  historyDays: number;
 };
 
 export type AlertType = "NewDevice" | "UntrustedOnline" | "DeviceGone" | "InternetDown" | "NewOpenPorts" | "RouterChanged";
@@ -120,7 +126,7 @@ export type Connection = {
   outages: Outage[];
 };
 
-export type SpeedTest = { scanId: string; measuredAt: string; downloadMbps: number; uploadMbps: number; latencyMs: number };
+export type SpeedTest = { scanId: string; measuredAt: string; downloadMbps: number; uploadMbps: number; latencyMs: number; trigger?: ScanTrigger };
 
 /** One hour of completed scans. */
 export type Activity = { start: string; scans: number; devices: number };

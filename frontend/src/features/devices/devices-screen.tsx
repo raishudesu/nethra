@@ -11,7 +11,8 @@ import { useStartScan } from "@/features/scans/queries";
 import { ApiError } from "@/lib/api";
 import { ipToNumber } from "@/lib/ip";
 import type { Device } from "@/lib/types";
-import { deviceName, effectiveType, filterDevices, type DeviceFilter } from "./device";
+import { devicesCsv } from "./csv";
+import { allTags, deviceName, effectiveType, filterDevices, type DeviceFilter } from "./device";
 import { StatusLabel, TrustLabel, TypeLabel } from "./labels";
 import { useDevices } from "./queries";
 
@@ -37,6 +38,7 @@ const columns = helper.columns([
         {device.isGateway && <span className="text-dim"> Gateway</span>}
         <span className="block text-dim md:hidden">Trust: <TrustLabel trust={device.trustStatus} /></span>
         {effectiveType(device) && <span className="block wrap-anywhere lg:hidden"><TypeLabel device={device} /></span>}
+        {device.tags && device.tags.length > 0 && <span className="block text-dim wrap-anywhere">{device.tags.join(", ")}</span>}
         {device.manufacturer && <span className="block text-dim wrap-anywhere max-md:hidden lg:hidden">{device.manufacturer}</span>}
       </>
     ),
@@ -76,11 +78,22 @@ const visibility: Record<string, string> = {
   type: "max-lg:hidden min-w-28",
 };
 
-const noFilter: DeviceFilter = { text: "", status: "", trust: "" };
+const noFilter: DeviceFilter = { text: "", status: "", trust: "", tag: "" };
+
+function download(csv: string) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  link.download = `nethra-devices-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.click();
+  // The browser can still be reading it right after the click.
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+}
 
 function DeviceTable({ devices }: { devices: Device[] }) {
   const [filter, setFilter] = useState(noFilter);
   const data = useMemo(() => filterDevices(devices, filter), [devices, filter]);
+  // A chosen tag stays in the list after its last device lost it, or the filter would be on without showing.
+  const tags = useMemo(() => [...new Set([...allTags(devices), ...(filter.tag ? [filter.tag] : [])])], [devices, filter.tag]);
   const table = useTable({
     features, columns, data,
     initialState: { sorting: [{ id: "ip", desc: false }] },
@@ -94,7 +107,7 @@ function DeviceTable({ devices }: { devices: Device[] }) {
         <label className="w-full sm:w-72">
           <span className="mb-1 block text-dim">Search</span>
           <input
-            type="search" className="field" placeholder="Name, IP, MAC, model or type"
+            type="search" className="field" placeholder="Name, IP, MAC, type, tag or note"
             value={filter.text} onChange={(event) => setFilter({ ...filter, text: event.target.value })}
           />
         </label>
@@ -115,7 +128,21 @@ function DeviceTable({ devices }: { devices: Device[] }) {
             <option>Untrusted</option>
           </select>
         </label>
-        <p role="status" className="w-full text-dim sm:ml-auto sm:w-auto sm:pb-2">{data.length} of {devices.length} shown</p>
+        {tags.length > 0 && (
+          <label className="flex-1 sm:max-w-36">
+            <span className="mb-1 block text-dim">Tag</span>
+            <select className="field" value={filter.tag} onChange={(event) => setFilter({ ...filter, tag: event.target.value })}>
+              <option value="">All</option>
+              {tags.map((tag) => <option key={tag}>{tag}</option>)}
+            </select>
+          </label>
+        )}
+        <div className="flex w-full items-center justify-between gap-3 sm:ml-auto sm:w-auto">
+          <p role="status" className="text-dim">{data.length} of {devices.length} shown</p>
+          <button type="button" className="btn" disabled={data.length === 0} onClick={() => download(devicesCsv(table.getRowModel().rows.map((row) => row.original)))}>
+            Export shown as CSV
+          </button>
+        </div>
       </div>
       {data.length === 0 ? (
         <div className="px-4 py-6">

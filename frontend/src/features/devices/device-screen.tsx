@@ -7,7 +7,7 @@ import { ApiError } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import type { DeviceDetail, TrustStatus } from "@/lib/types";
 import { DeviceTools } from "../tools/device-tools";
-import { detectedTypeLabel, deviceName } from "./device";
+import { detectedTypeLabel, deviceName, splitTags } from "./device";
 import { DeviceActivityPanel } from "./device-activity";
 import { EventList } from "./event-list";
 import { StatusLabel, TrustLabel, TypeLabel, sourceLabels } from "./labels";
@@ -17,25 +17,31 @@ import { advertisedServiceLabel } from "./services";
 
 const typeIdeas = ["Phone", "Tablet", "Computer", "Laptop", "Desktop", "TV", "Speaker", "Camera", "Printer", "Router", "Storage", "Smart home", "Game console"];
 
+/** The tags stay text while the user types, or a comma at the end would disappear. */
+type Draft = Omit<DeviceEdit, "tags"> & { tags?: string };
+
 function EditForm({ device }: { device: DeviceDetail }) {
   // Holds only what the user typed, so a background refetch cannot replace it.
-  const [draft, setDraft] = useState<DeviceEdit>({});
+  const [draft, setDraft] = useState<Draft>({});
   const edit = useEditDevice(device.id);
   const typeListId = useId();
+  const tags = device.tags?.join(", ") ?? "";
   const dirty =
+    (draft.note ?? device.note ?? "") !== (device.note ?? "") ||
+    (draft.tags ?? tags) !== tags ||
     (draft.friendlyName ?? device.friendlyName ?? "") !== (device.friendlyName ?? "") ||
     (draft.deviceType ?? device.deviceType ?? "") !== (device.deviceType ?? "");
 
-  const change = (part: DeviceEdit) => {
+  const change = (part: Draft) => {
     edit.reset();
     setDraft({ ...draft, ...part });
   };
   const acceptDetected = (deviceType: string) => {
-    if (!edit.isPending) edit.mutate({ deviceType }, { onSuccess: () => setDraft(({ friendlyName }) => ({ friendlyName })) });
+    if (!edit.isPending) edit.mutate({ deviceType }, { onSuccess: () => setDraft((rest) => ({ ...rest, deviceType: undefined })) });
   };
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
-    if (dirty && !edit.isPending) edit.mutate(draft, { onSuccess: () => setDraft({}) });
+    if (dirty && !edit.isPending) edit.mutate({ ...draft, tags: draft.tags === undefined ? undefined : splitTags(draft.tags) }, { onSuccess: () => setDraft({}) });
   };
 
   return (
@@ -60,6 +66,20 @@ function EditForm({ device }: { device: DeviceDetail }) {
         </button>
       )}
       <datalist id={typeListId}>{typeIdeas.map((type) => <option key={type} value={type} />)}</datalist>
+      <label className="mt-3 block">
+        <span className="mb-1 block text-dim">Tags, separated by commas (at most 10)</span>
+        <input
+          className="field" autoComplete="off" readOnly={edit.isPending} placeholder="Work, Living room"
+          value={draft.tags ?? tags} onChange={(event) => change({ tags: event.target.value })}
+        />
+      </label>
+      <label className="mt-3 block">
+        <span className="mb-1 block text-dim">Note</span>
+        <textarea
+          className="field" rows={3} maxLength={1000} readOnly={edit.isPending}
+          value={draft.note ?? device.note ?? ""} onChange={(event) => change({ note: event.target.value })}
+        />
+      </label>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button className="btn btn-primary" disabled={!dirty || edit.isPending}>{edit.isPending ? "Saving…" : "Save"}</button>
         {dirty && !edit.isPending && <button type="button" className="btn" onClick={() => { edit.reset(); setDraft({}); }}>Undo changes</button>}
@@ -161,7 +181,7 @@ function Detail({ device }: { device: DeviceDetail }) {
             <Fact label="Device ID" mono>{device.id}</Fact>
           </dl>
         </Panel>
-        <Panel title="Name and type">
+        <Panel title="Name, type and notes">
           <EditForm device={device} />
           <TrustForm device={device} />
         </Panel>

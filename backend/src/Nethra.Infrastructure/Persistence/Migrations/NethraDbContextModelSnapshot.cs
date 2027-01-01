@@ -171,6 +171,9 @@ namespace Nethra.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("NetworkId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Note")
+                        .HasColumnType("text");
+
                     b.PrimitiveCollection<List<int>>("OpenTcpPorts")
                         .IsRequired()
                         .HasColumnType("integer[]");
@@ -181,6 +184,10 @@ namespace Nethra.Infrastructure.Persistence.Migrations
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.PrimitiveCollection<List<string>>("Tags")
+                        .IsRequired()
+                        .HasColumnType("text[]");
 
                     b.Property<string>("TrustStatus")
                         .IsRequired()
@@ -412,6 +419,9 @@ namespace Nethra.Infrastructure.Persistence.Migrations
                     b.Property<int>("GoneAfterHours")
                         .HasColumnType("integer");
 
+                    b.Property<int>("HistoryDays")
+                        .HasColumnType("integer");
+
                     b.Property<int>("OfflineThreshold")
                         .HasColumnType("integer");
 
@@ -420,6 +430,9 @@ namespace Nethra.Infrastructure.Persistence.Migrations
 
                     b.Property<bool>("ServiceInspectionEnabled")
                         .HasColumnType("boolean");
+
+                    b.Property<int>("SpeedTestHours")
+                        .HasColumnType("integer");
 
                     b.HasKey("Id");
 

@@ -31,7 +31,7 @@ export const useDeviceServices = (id: string) =>
 export const useInspectDevice = (id: string) =>
   useMutation({ mutationFn: () => api<Scan>(`${path(id)}/services/inspect`, { method: "POST" }) });
 
-export type DeviceEdit = { friendlyName?: string; deviceType?: string };
+export type DeviceEdit = { friendlyName?: string; deviceType?: string; note?: string; tags?: string[] };
 
 export function useEditDevice(id: string) {
   const client = useQueryClient();
