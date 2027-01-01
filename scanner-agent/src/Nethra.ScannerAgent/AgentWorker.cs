@@ -7,6 +7,9 @@ public sealed class AgentWorker(NethraApi api, INetworkScanner scanner, ILogger<
     internal TimeSpan PollInterval { get; init; } = TimeSpan.FromSeconds(3);
     internal TimeSpan HeartbeatInterval { get; init; } = TimeSpan.FromSeconds(10);
     internal TimeSpan ConnectionInterval { get; init; } = TimeSpan.FromSeconds(30);
+    // Only between two polls. The API answers a poll as soon as there is a request.
+    internal TimeSpan ToolInterval { get; init; } = TimeSpan.FromMilliseconds(200);
+    internal TimeSpan ToolTimeout { get; init; } = TimeSpan.FromSeconds(15);
     internal TimeSpan FirstRetryDelay { get; init; } = TimeSpan.FromSeconds(1);
     internal TimeSpan BadKeyRetryDelay { get; init; } = TimeSpan.FromMinutes(1);
 
@@ -19,10 +22,11 @@ public sealed class AgentWorker(NethraApi api, INetworkScanner scanner, ILogger<
     private Registration? _registration;
     private volatile ActiveJob? _activeJob;
     private volatile bool _monitorConnection;
+    private volatile bool _toolRequests;
     private string? _lastProblem;
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        Task.WhenAll(RunJobsAsync(stoppingToken), SendHeartbeatsAsync(stoppingToken), MonitorConnectionAsync(stoppingToken));
+        Task.WhenAll(RunJobsAsync(stoppingToken), SendHeartbeatsAsync(stoppingToken), MonitorConnectionAsync(stoppingToken), RunToolsAsync(stoppingToken));
 
     private async Task RunJobsAsync(CancellationToken stoppingToken)
     {
@@ -80,7 +84,7 @@ public sealed class AgentWorker(NethraApi api, INetworkScanner scanner, ILogger<
 
         Volatile.Write(ref _registration, null);
         var agentId = await api.RegisterAsync(Environment.MachineName, network, stoppingToken);
-        _monitorConnection = (await api.HeartbeatAsync(agentId, null, stoppingToken)).MonitorConnection;
+        ReadSwitches(await api.HeartbeatAsync(agentId, null, stoppingToken));
         var registration = new Registration(agentId, network);
         Volatile.Write(ref _registration, registration);
         logger.LogInformation("Registered for {Subnet} on adapter {Adapter}", network.Subnet, network.Name);
@@ -208,7 +212,7 @@ public sealed class AgentWorker(NethraApi api, INetworkScanner scanner, ILogger<
             try
             {
                 var answer = await api.HeartbeatAsync(registration.AgentId, job?.ScanId, stoppingToken);
-                _monitorConnection = answer.MonitorConnection;
+                ReadSwitches(answer);
                 if (answer.CancelCurrentScan)
                     job?.Cancellation.Cancel();
             }
@@ -222,6 +226,54 @@ public sealed class AgentWorker(NethraApi api, INetworkScanner scanner, ILogger<
                 // The job loop meets the same problem and reports it.
                 logger.LogDebug(ex, "Heartbeat failed");
             }
+        }
+    }
+
+    private void ReadSwitches(NethraApi.HeartbeatResponse answer)
+    {
+        _monitorConnection = answer.MonitorConnection;
+        _toolRequests = answer.ToolRequests;
+    }
+
+    /// <summary>Has its own loop, because a user waits for the result and a scan can take a minute.</summary>
+    private async Task RunToolsAsync(CancellationToken stoppingToken)
+    {
+        while (true)
+        {
+            var delay = PollInterval;
+            try
+            {
+                if (_toolRequests && Volatile.Read(ref _registration) is { } registration)
+                {
+                    if (await api.GetNextToolAsync(registration.AgentId, stoppingToken) is { } request)
+                        await api.SubmitToolAsync(registration.AgentId, request.Id, await RunToolAsync(registration.Network, request, stoppingToken), stoppingToken);
+                    delay = ToolInterval;
+                }
+            }
+            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+            {
+                // The job loop meets the same problem and reports it. A lost result is not sent again: the user has seen a timeout.
+                logger.LogDebug(ex, "The tool requests could not be handled");
+            }
+            await Task.Delay(delay, stoppingToken);
+        }
+    }
+
+    private async Task<ToolResult> RunToolAsync(LocalNetwork network, ToolRequest request, CancellationToken stoppingToken)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+        limit.CancelAfter(ToolTimeout);
+        try
+        {
+            var result = await scanner.RunToolAsync(network, request, limit.Token);
+            logger.LogInformation("Tool {Tool} finished for {Target}", request.Type, request.Target);
+            return result;
+        }
+        catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+        {
+            var error = ex is OperationCanceledException ? $"The tool did not finish within {ToolTimeout.TotalSeconds:F0} seconds." : ex.Message;
+            logger.LogWarning("Tool {Tool} failed for {Target}: {Error}", request.Type, request.Target, error);
+            return new ToolResult(error);
         }
     }
 

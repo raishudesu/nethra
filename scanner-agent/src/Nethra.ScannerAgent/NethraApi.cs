@@ -67,6 +67,16 @@ public sealed class NethraApi(HttpClient http)
     public async Task SubmitConnectionAsync(Guid agentId, IReadOnlyCollection<ConnectionSample> samples, CancellationToken cancellationToken) =>
         (await SendAsync(HttpMethod.Post, "agents/connection", new { agentId, samples }, cancellationToken)).Dispose();
 
+    /// <summary>The API holds this request for some seconds until there is something to do.</summary>
+    public async Task<ToolRequest?> GetNextToolAsync(Guid agentId, CancellationToken cancellationToken)
+    {
+        using var response = await SendAsync(HttpMethod.Get, $"agents/tools/next?agentId={agentId}", null, cancellationToken);
+        return response.StatusCode == HttpStatusCode.NoContent ? null : await response.Content.ReadFromJsonAsync<ToolRequest>(Json, cancellationToken);
+    }
+
+    public async Task SubmitToolAsync(Guid agentId, Guid id, ToolResult result, CancellationToken cancellationToken) =>
+        (await SendAsync(HttpMethod.Post, $"agents/tools/{id}/result", new { agentId, result.Error, result.Address, result.Pings, result.Hops, result.Reached, result.Dns }, cancellationToken)).Dispose();
+
     public async Task CompleteAsync(Guid agentId, ScanJob job, string? error, CancellationToken cancellationToken) =>
         (await SendAsync(HttpMethod.Post, $"agents/jobs/{job.ScanId}/complete", new { agentId, job.Attempt, succeeded = error is null, error }, cancellationToken)).Dispose();
 
@@ -99,5 +109,6 @@ public sealed class NethraApi(HttpClient http)
 
     /// <param name="CancelCurrentScan">The current scan must stop.</param>
     /// <param name="MonitorConnection">False from an API that is older than the connection monitor, because it leaves this out.</param>
-    public sealed record HeartbeatResponse(bool CancelCurrentScan, bool MonitorConnection);
+    /// <param name="ToolRequests">The API has tool requests to poll for. Also missing from an older one.</param>
+    public sealed record HeartbeatResponse(bool CancelCurrentScan, bool MonitorConnection, bool ToolRequests);
 }

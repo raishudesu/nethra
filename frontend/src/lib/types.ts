@@ -125,3 +125,25 @@ export type Overview = {
   serviceInspectionEnabled?: boolean;
   recentEvents: DeviceEvent[];
 };
+
+export type ToolType = "Ping" | "Traceroute" | "DnsLookup" | "WakeOnLan";
+export type DnsRecordType = "A" | "AAAA" | "CNAME" | "MX" | "NS" | "TXT";
+/** The records come from a DNS server, so they are untrusted text. */
+export type DnsAnswer = {
+  server: string | null;
+  outcome: "Answered" | "NotFound" | "Truncated" | "Failed" | "NoAnswer";
+  ms: number | null;
+  records: string[];
+};
+export type ToolHop = { address: string | null; ms: number | null };
+export type ToolRun = {
+  id: string;
+  type: ToolType;
+  target: string;
+  recordType: DnsRecordType | null;
+  status: "Pending" | "Running" | "Completed" | "Failed";
+  createdAt: string;
+  error: string | null;
+  /** Only the fields of the tool are set. In dns, the first answer is from the DNS server of the PC and the second from 1.1.1.1. */
+  result: { address: string | null; pings: (number | null)[] | null; hops: ToolHop[] | null; reached: boolean; dns: DnsAnswer[] | null } | null;
+};

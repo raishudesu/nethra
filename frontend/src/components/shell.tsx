@@ -20,6 +20,7 @@ const pages = [
   { href: "/security", label: "Security" },
   { href: "/connection", label: "Connection" },
   { href: "/speed-test", label: "Speed test" },
+  { href: "/tools", label: "Tools" },
   { href: "/settings", label: "Settings" },
 ] as const;
 

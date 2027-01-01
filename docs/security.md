@@ -9,9 +9,22 @@ Nethra is made for one home network and one administrator. It is not made to be 
 | Someone reads the traffic | HTTPS for every address except this PC |
 | Someone pretends to be the agent | A key of at least 32 characters. The proxy does not pass on agent endpoints, and port 5080 is open on this PC only. |
 | A device announces harmful text | Cleaned and shortened by the API (`UntrustedText`), shown as plain text |
-| Nethra is used against a device | No free choice of targets, ports or commands. Port inspection is off until the administrator turns it on. |
+| Nethra is used against a device or another host | No free choice of ports or commands. Only the ping, traceroute and DNS tools take a typed target. See below. Port inspection is off until the administrator turns it on. |
 | The database is reached directly | It has no published port |
 | A new endpoint is left open | Every endpoint needs a session unless it says otherwise, and a test lists the exceptions |
+
+## Tools
+
+A typed address makes the agent PC contact it, so these rules apply in the API and again in the agent:
+
+- Allowed are public IPv4 addresses and the subnet of the agent, without its network and broadcast address. Everything else is refused: loopback, link-local, multicast, broadcast, `0.0.0.0/8`, other private ranges, `100.64.0.0/10` and the ranges that are reserved for tests and documentation.
+- An address must be written as four decimal numbers. Short, octal and hexadecimal forms are refused.
+- The agent resolves a name once, checks the address and contacts that same address. A DNS answer cannot lead it to a refused one.
+- Counts, hops, ports and time limits are fixed in the agent, which starts no program. One tool runs at a time, and 20 can start in a minute.
+- Wake-on-LAN takes a device, never a MAC address, and stays in the subnet.
+- Each request is logged by the API and the agent with its target.
+
+A DNS lookup shows private addresses in its answer, but nothing contacts them.
 
 ## Good to know
 
@@ -19,5 +32,6 @@ Nethra is made for one home network and one administrator. It is not made to be 
 - Trust is a label. It does not block a device.
 - The connection monitor is on by default. Every 30 seconds it pings `1.1.1.1`, which belongs to Cloudflare, and asks the DNS server of the PC for `cloudflare.com`. Cloudflare can see from this that the public IP address is in use. The Settings page turns it off.
 - A speed test tells Cloudflare the public IP address. It runs only when a user starts it.
+- A DNS lookup sends the name to Cloudflare (`1.1.1.1`) too. The target of a ping or traceroute sees the public IP address.
 - `LAN_BIND=0.0.0.0` opens port 3443 on every network this PC joins. The [README](../README.md) explains the risk.
 - The Docker volumes hold the certificate authority and the device data. Whoever can read them can use both.

@@ -18,6 +18,7 @@ using Nethra.Api.Features.Overview;
 using Nethra.Api.Features.Scans;
 using Nethra.Api.Features.Settings;
 using Nethra.Api.Features.SpeedTests;
+using Nethra.Api.Features.Tools;
 using Nethra.Api.Hubs;
 using Nethra.Api.Middleware;
 using Nethra.Infrastructure.Persistence;
@@ -32,6 +33,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<NetworkMonitor>();
 builder.Services.AddHostedService(services => services.GetRequiredService<NetworkMonitor>());
 
+builder.Services.AddSingleton<ToolQueue>();
 builder.Services.AddSingleton<AdminPassword>();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(SessionCookie.Configure)
@@ -123,6 +125,8 @@ GetAlerts.Map(api);
 ReadAlerts.Map(api);
 CreateSpeedTest.Map(api);
 GetSpeedTests.Map(api);
+StartTool.Map(api);
+GetTool.Map(api);
 GetSettings.Map(api);
 UpdateSettings.Map(api);
 
@@ -135,6 +139,8 @@ SubmitServices.Map(agents);
 SubmitSpeed.Map(agents);
 SubmitConnection.Map(agents);
 CompleteJob.Map(agents);
+ClaimTool.Map(agents);
+SubmitTool.Map(agents);
 
 await using (var scope = app.Services.CreateAsyncScope())
 {

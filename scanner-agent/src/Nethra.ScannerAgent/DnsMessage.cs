@@ -8,16 +8,17 @@ namespace Nethra.ScannerAgent;
 /// <summary>One DNS record. Target is set for PTR and SRV, Address for A, and Text for TXT.</summary>
 internal sealed record DnsRecord(string Name, int Type, string? Target = null, IPAddress? Address = null, IReadOnlyDictionary<string, string>? Text = null);
 
-/// <summary>The small part of the DNS message format that mDNS discovery needs. Packets are hostile input, so parsing never throws.</summary>
+/// <summary>The small part of the DNS message format that mDNS discovery and the DNS tool need. Packets are hostile input, so parsing never throws.</summary>
 internal static class DnsMessage
 {
-    public const int A = 1, Ptr = 12, Txt = 16, Srv = 33;
+    public const int A = 1, Ns = 2, Cname = 5, Ptr = 12, Mx = 15, Txt = 16, Aaaa = 28, Srv = 33;
 
     private const int HeaderLength = 12;
     private const int MaxNameLength = 255;
     private const int MaxLabelLength = 63;
     private const int MaxRecords = 200;
     private const int MaxTextEntries = 100;
+    private const int MaxTextBytes = 800;
 
     /// <summary>Returns a query with one question, or null when the name cannot be written as a DNS name. The top bit of the class asks for a unicast answer.</summary>
     public static byte[]? Query(int type, IEnumerable<string> labels, bool unicastAnswer)
@@ -68,6 +69,63 @@ internal static class DnsMessage
                 records.Add(record);
         }
         return records;
+    }
+
+    /// <summary>Returns the answers of one type as text, as far as the response can be read. The text is untrusted.</summary>
+    public static IReadOnlyList<string> Values(ReadOnlySpan<byte> packet, int type, int max)
+    {
+        var values = new List<string>();
+        if (packet.Length < HeaderLength)
+            return values;
+
+        var offset = HeaderLength;
+        for (var questions = UInt16(packet, 4); questions > 0; questions--)
+        {
+            if (!TryReadName(packet, ref offset, out _))
+                return values;
+            offset += 4;
+        }
+
+        for (var count = UInt16(packet, 6); count > 0 && values.Count < max; count--)
+        {
+            if (!TryReadName(packet, ref offset, out _) || offset + 10 > packet.Length)
+                break;
+            int recordType = UInt16(packet, offset), length = UInt16(packet, offset + 8), start = offset + 10;
+            offset = start + length;
+            if (offset > packet.Length)
+                break;
+            if (recordType == type && ReadValue(packet, type, start, length) is { } value)
+                values.Add(value);
+        }
+        return values;
+    }
+
+    private static string? ReadValue(ReadOnlySpan<byte> packet, int type, int start, int length)
+    {
+        switch (type)
+        {
+            case A when length == 4:
+            case Aaaa when length == 16:
+                return new IPAddress(packet.Slice(start, length)).ToString();
+            case Cname or Ns when length > 0:
+                return TryReadName(packet, ref start, out var target) ? target : null;
+            case Mx when length > 2:
+                var preference = UInt16(packet, start);
+                start += 2;
+                return TryReadName(packet, ref start, out var host) ? $"{preference} {host}" : null;
+            case Txt:
+                // One value can come in several parts of up to 255 bytes.
+                var data = packet.Slice(start, length);
+                var text = new List<byte>();
+                while (!data.IsEmpty && data[0] < data.Length && text.Count < MaxTextBytes)
+                {
+                    text.AddRange(data.Slice(1, data[0]));
+                    data = data[(1 + data[0])..];
+                }
+                return Encoding.UTF8.GetString([.. text]);
+            default:
+                return null;
+        }
     }
 
     private static DnsRecord? ReadRecord(ReadOnlySpan<byte> packet, string name, int type, int start, int length)

@@ -5,8 +5,9 @@ The agent is a .NET worker for Windows. It runs outside Docker, because containe
 ## Loops
 
 - **Jobs:** detect the network, register if it changed, poll every 3 seconds, run one job at a time.
-- **Heartbeat:** every 10 seconds, also during a job. The answer can cancel the job, and says whether to monitor the connection.
+- **Heartbeat:** every 10 seconds, also during a job. The answer can cancel the job, and says whether to monitor the connection and whether the API has tools.
 - **Connection:** every 30 seconds while the setting is on, also during a scan. See below.
+- **Tools:** waits at the API for a tool request and runs one at a time, also during a scan. An older API is never asked.
 
 Problems are retried after 1 to 30 seconds, or after a minute when the key is wrong. The same problem is logged once.
 
@@ -31,6 +32,17 @@ Each sample pings the router and `1.1.1.1`, and asks the DNS servers of the netw
 - While the API is away, up to 240 samples (2 hours) wait in memory, and the oldest go first. They are lost when the agent stops.
 
 A network that blocks pings to `1.1.1.1` looks like an outage. Turn the monitor off there.
+
+## Tools
+
+| Type | What the agent does |
+| --- | --- |
+| `Ping` | 4 pings one after the other, with a limit of 2 seconds each |
+| `Traceroute` | Pings with a time to live of 1 to 30, all at once, then the silent ones once more. Takes 4 seconds at most. |
+| `DnsLookup` | One question to the DNS servers of the network adapter and one to `1.1.1.1`, with a limit of 2 seconds each. A cut answer is asked again over TCP. |
+| `WakeOnLan` | The magic packet, 3 times, to UDP port 9 of the broadcast address of its own subnet |
+
+They are .NET calls. No program is started. A tool ends after 15 seconds. A tool during a speed test shows high times, because the line is full.
 
 ## Limits
 

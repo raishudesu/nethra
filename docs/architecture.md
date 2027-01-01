@@ -6,7 +6,8 @@ Nethra is one API with one database, one dashboard, and one scanner agent outsid
 Browser -> Caddy proxy -> Next.js dashboard
                        -> ASP.NET Core API -> PostgreSQL
 Scanner agent (Windows) -> ASP.NET Core API (loopback, port 5080)
-Scanner agent -> home network, and speed.cloudflare.com for a speed test, and 1.1.1.1 and DNS to monitor the connection
+Scanner agent -> home network, and speed.cloudflare.com for a speed test, and 1.1.1.1 and DNS to monitor the connection,
+                 and the host a user types for a ping or traceroute
 ```
 
 | Part | Responsibility |
@@ -27,9 +28,18 @@ Scanner agent -> home network, and speed.cloudflare.com for a speed test, and 1.
 
 Port inspections and speed tests use the same queue, so they never overlap with a scan. They do not count as scans that missed a device.
 
+## How a tool runs
+
+Ping, traceroute, DNS lookup and Wake-on-LAN have their own queue, in the memory of the API (`ToolQueue`).
+
+1. The agent asks for a tool request in a loop of its own. The API holds that question for up to 10 seconds, so a new request reaches the agent at once.
+2. The agent runs the tool and sends the result. The dashboard asks for it every half second.
+3. The API forgets the result after 10 minutes.
+
 ## Decisions
 
 - The queue is a database table. One agent does not need a message broker.
+- Tools do not use the scan queue, because a user would wait up to a minute for a running scan, and because presence, the schedule and the charts all read the scans. Their queue is not in the database, because nobody needs a result after a restart. This works only with one API process.
 - The agent connects to the API, never the other way round, so it opens no port.
 - Nethra does not control the router or block devices. That depends on the router model.
 
