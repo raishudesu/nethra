@@ -76,6 +76,6 @@ public static class CompleteJob
                 && !db.Alerts.Any(a => a.DeviceId == d.Id && a.Type == AlertType.DeviceGone && a.CreatedAt > d.LastSeenAt))
             .Select(d => d.Id)
             .ToListAsync(ct);
-        db.Alerts.AddRange(gone.Select(id => new Alert { DeviceId = id, Type = AlertType.DeviceGone, CreatedAt = now }));
+        db.Alerts.AddRange(gone.Select(id => new Alert { NetworkId = scan.NetworkId, DeviceId = id, Type = AlertType.DeviceGone, CreatedAt = now }));
     }
 }

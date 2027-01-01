@@ -138,11 +138,17 @@ The scan intervals, the number of missed scans before a device is offline, and p
 
 ## Alerts
 
-The Alerts page lists new devices, untrusted devices that come online, and trusted devices that stay offline for a day (the time is on the Settings page). "Turn on notifications" there also shows them as Windows notifications.
+The Alerts page lists new devices, untrusted devices that come online, trusted devices that stay offline for a day (the time is on the Settings page), and a failed internet connection. "Turn on notifications" there also shows them as Windows notifications.
 
 - The dashboard must be open in the browser, if only as a pinned tab in the background. The scanner service cannot show notifications, because Windows services have no access to the desktop.
 - Use `http://localhost:3000` on this PC. On another device the browser only allows notifications when it trusts the certificate, and Android browsers do not show them.
 - If nothing appears, check that Windows allows notifications for the browser and that Do not disturb is off.
+
+## Connection monitor
+
+The Connection page shows whether your router, the internet and DNS answer, how fast, and past outages. It tells a Wi-Fi or router problem from one of your provider. You get an alert when the internet fails for 3 checks in a row, which is about a minute.
+
+Every 30 seconds, the PC with the scanner agent pings the router and `1.1.1.1` (Cloudflare), and asks its DNS server for the address of `cloudflare.com`. This is on by default; turn it off on the Settings page. Time in which the PC or Docker was off shows as not measured, not as an outage. It needs the scanner agent of this version.
 
 ## Speed test
 
@@ -168,4 +174,4 @@ cd ../frontend; pnpm install; pnpm test; pnpm lint; pnpm typecheck
 - A sleeping device can miss a scan. It is shown as offline after 3 missed scans in a row, or the number you choose under Settings.
 - Names and models are only known for devices that announce them over mDNS or SSDP. Any device can announce a false name.
 - The topology page shows which devices share the network with the router. A scan cannot see switches, access points or cables.
-- Which scan found which device is kept for 30 days. Old scans, events, alerts and speed tests are never deleted.
+- Which scan found which device, connection measurements and outages are kept for 30 days. Old scans, events, alerts and speed tests are never deleted.

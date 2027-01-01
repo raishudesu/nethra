@@ -59,7 +59,10 @@ namespace Nethra.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("DeviceId")
+                    b.Property<Guid?>("DeviceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("NetworkId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset?>("ReadAt")
@@ -73,9 +76,36 @@ namespace Nethra.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CreatedAt");
 
+                    b.HasIndex("NetworkId");
+
                     b.HasIndex("DeviceId", "CreatedAt");
 
                     b.ToTable("Alerts");
+                });
+
+            modelBuilder.Entity("Nethra.Domain.Entities.ConnectionSample", b =>
+                {
+                    b.Property<Guid>("NetworkId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("MeasuredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<double?>("DnsMs")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("GatewayMs")
+                        .HasColumnType("double precision");
+
+                    b.Property<bool>("GatewaySeen")
+                        .HasColumnType("boolean");
+
+                    b.Property<double?>("InternetMs")
+                        .HasColumnType("double precision");
+
+                    b.HasKey("NetworkId", "MeasuredAt");
+
+                    b.ToTable("ConnectionSamples");
                 });
 
             modelBuilder.Entity("Nethra.Domain.Entities.Device", b =>
@@ -264,6 +294,34 @@ namespace Nethra.Infrastructure.Persistence.Migrations
                     b.ToTable("Networks");
                 });
 
+            modelBuilder.Entity("Nethra.Domain.Entities.Outage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("LastFailedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("NetworkId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NetworkId", "StartedAt");
+
+                    b.ToTable("Outages");
+                });
+
             modelBuilder.Entity("Nethra.Domain.Entities.Scan", b =>
                 {
                     b.Property<Guid>("Id")
@@ -335,6 +393,9 @@ namespace Nethra.Infrastructure.Persistence.Migrations
                     b.Property<int>("Id")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("ConnectionMonitorEnabled")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("FullScanSeconds")
                         .HasColumnType("integer");
 
@@ -391,10 +452,24 @@ namespace Nethra.Infrastructure.Persistence.Migrations
                     b.HasOne("Nethra.Domain.Entities.Device", "Device")
                         .WithMany()
                         .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Nethra.Domain.Entities.Network", null)
+                        .WithMany()
+                        .HasForeignKey("NetworkId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.Navigation("Device");
+                });
+
+            modelBuilder.Entity("Nethra.Domain.Entities.ConnectionSample", b =>
+                {
+                    b.HasOne("Nethra.Domain.Entities.Network", null)
+                        .WithMany()
+                        .HasForeignKey("NetworkId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Nethra.Domain.Entities.Device", b =>
@@ -437,6 +512,15 @@ namespace Nethra.Infrastructure.Persistence.Migrations
                     b.HasOne("Nethra.Domain.Entities.Scan", null)
                         .WithMany()
                         .HasForeignKey("ScanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nethra.Domain.Entities.Outage", b =>
+                {
+                    b.HasOne("Nethra.Domain.Entities.Network", null)
+                        .WithMany()
+                        .HasForeignKey("NetworkId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

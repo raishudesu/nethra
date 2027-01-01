@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Empty, ErrorText, Panel, QueryView, Time } from "@/components/ui";
-import { alertLabels } from "./alert";
+import { alertLabels, alertSubject } from "./alert";
 import { NotificationSettings } from "./notifications";
 import { useAlerts, useReadAlerts } from "./queries";
 
@@ -18,7 +18,7 @@ export function AlertsScreen() {
             <NotificationSettings alerts={list} />
             <Panel title="Latest 100 alerts">
               {list.length === 0 ? (
-                <Empty>No alerts yet. You get one for a new device, for an untrusted device that comes online, and for a trusted device that stays away.</Empty>
+                <Empty>No alerts yet. You get one for a new device, for an untrusted device that comes online, for a trusted device that stays away, and when the internet connection fails.</Empty>
               ) : (
                 <>
                   <div className="border-b border-line px-4 py-3">
@@ -35,8 +35,7 @@ export function AlertsScreen() {
                           <span className={alert.readAt ? "text-dim" : "font-semibold"}>
                             {alertLabels[alert.type]}{!alert.readAt && <span className="sr-only"> (unread)</span>}
                           </span>
-                          <Link href={`/devices/${alert.deviceId}`} className="link wrap-anywhere">{alert.deviceName}</Link>
-                          <span className="font-mono text-dim">{alert.ipAddress}</span>
+                          <Link href={alertSubject(alert).href} className="link wrap-anywhere">{alertSubject(alert).text}</Link>
                         </span>
                       </li>
                     ))}

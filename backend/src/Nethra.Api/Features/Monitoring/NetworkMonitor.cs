@@ -7,7 +7,7 @@ using Nethra.Domain.Entities;
 
 namespace Nethra.Api.Features.Monitoring;
 
-/// <summary>Ends expired leases, deletes old observations, reports agent connectivity changes and creates the scheduled scans.</summary>
+/// <summary>Ends expired leases, deletes old measurements, reports agent connectivity changes and creates the scheduled scans.</summary>
 public class NetworkMonitor(
     IServiceScopeFactory scopes, IHubContext<NetworkHub> hub, TimeProvider clock, ILogger<NetworkMonitor> logger) : BackgroundService
 {
@@ -42,6 +42,9 @@ public class NetworkMonitor(
         {
             var oldest = now - DeviceObservation.Retention;
             await db.DeviceObservations.Where(o => o.ObservedAt < oldest).ExecuteDeleteAsync(ct);
+            var oldestSample = now - ConnectionSample.Retention;
+            await db.ConnectionSamples.Where(s => s.MeasuredAt < oldestSample).ExecuteDeleteAsync(ct);
+            await db.Outages.Where(o => o.LastFailedAt < oldestSample).ExecuteDeleteAsync(ct);
             _nextCleanup = now.AddHours(1);
         }
 

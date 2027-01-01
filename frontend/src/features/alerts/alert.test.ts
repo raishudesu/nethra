@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Alert } from "../../lib/types.ts";
-import { alertsSince } from "./alert.ts";
+import { alertsSince, alertSubject } from "./alert.ts";
 
 test("alertsSince leaves out read alerts and those already shown", () => {
   const alert = (id: string, createdAt: string, readAt: string | null = null): Alert =>
@@ -12,4 +12,6 @@ test("alertsSince leaves out read alerts and those already shown", () => {
     alert("shown", "2027-01-01T10:00:01.123456+00:00"),
   ];
   assert.deepEqual(alertsSince(list, "2027-01-01T10:00:01.123456+00:00").map(({ id }) => id), ["new"]);
+  assert.deepEqual(alertSubject(list[0]), { href: "/devices/d", text: "TV (192.168.1.7)" });
+  assert.equal(alertSubject({ ...list[0], deviceId: null, deviceName: null, ipAddress: null }).href, "/connection");
 });

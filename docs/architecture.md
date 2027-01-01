@@ -6,7 +6,7 @@ Nethra is one API with one database, one dashboard, and one scanner agent outsid
 Browser -> Caddy proxy -> Next.js dashboard
                        -> ASP.NET Core API -> PostgreSQL
 Scanner agent (Windows) -> ASP.NET Core API (loopback, port 5080)
-Scanner agent -> home network, and speed.cloudflare.com for a speed test
+Scanner agent -> home network, and speed.cloudflare.com for a speed test, and 1.1.1.1 and DNS to monitor the connection
 ```
 
 | Part | Responsibility |

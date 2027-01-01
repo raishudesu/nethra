@@ -25,6 +25,7 @@ public sealed class AgentWorkerTests : IDisposable
         {
             PollInterval = TimeSpan.FromMilliseconds(10),
             HeartbeatInterval = TimeSpan.FromMilliseconds(20),
+            ConnectionInterval = TimeSpan.FromMilliseconds(10),
             FirstRetryDelay = TimeSpan.FromMilliseconds(5),
             BadKeyRetryDelay = TimeSpan.FromMilliseconds(30),
         };
@@ -243,6 +244,98 @@ public sealed class AgentWorkerTests : IDisposable
         await WaitFor(() => _api.Count("next") >= 1);
     }
 
+    [Fact]
+    public async Task Measures_the_connection_during_a_scan_when_the_api_asks_for_it()
+    {
+        _api.MonitorConnection = true;
+        _api.Jobs.Enqueue(Job());
+        _scanner.Scan = token => Task.Delay(Timeout.Infinite, token);
+        await RunUntil(() => _scanner.Scans == 1 && _api.Count("connection") >= 3 && _api.Count("heartbeat") >= 3);
+
+        var body = _api.Body("connection");
+        Assert.Equal(AgentId, body.GetProperty("agentId").GetGuid());
+        var sample = body.GetProperty("samples")[0];
+        Assert.Equal(["measuredAt", "gatewaySeen", "gatewayMs", "internetMs", "dnsMs"], sample.EnumerateObject().Select(p => p.Name));
+        Assert.EndsWith("Z", sample.GetProperty("measuredAt").GetString());
+    }
+
+    [Fact]
+    public async Task Does_not_measure_the_connection_for_an_older_api_or_after_it_is_turned_off()
+    {
+        await RunUntil(() => _api.Count("heartbeat") >= 5);
+        Assert.Equal(0, _scanner.Samples);
+
+        _api.MonitorConnection = true;
+        await WaitFor(() => _api.Count("connection") >= 1);
+        _api.MonitorConnection = false;
+        var heartbeats = _api.Count("heartbeat");
+        await WaitFor(() => _api.Count("heartbeat") >= heartbeats + 3);
+        var samples = _scanner.Samples;
+        heartbeats = _api.Count("heartbeat");
+        await WaitFor(() => _api.Count("heartbeat") >= heartbeats + 3);
+        Assert.Equal(samples, _scanner.Samples);
+    }
+
+    [Fact]
+    public async Task Does_not_measure_the_connection_during_a_speed_test()
+    {
+        _api.MonitorConnection = true;
+        _api.Jobs.Enqueue(Job(scanType: "SpeedTest"));
+        _scanner.Scan = token => Task.Delay(Timeout.Infinite, token);
+        await RunUntil(() => _scanner.Scans == 1);
+        await Task.Delay(50);
+        var sent = _api.Count("connection");
+        var heartbeats = _api.Count("heartbeat");
+        await WaitFor(() => _api.Count("heartbeat") >= heartbeats + 5);
+        Assert.Equal(sent, _api.Count("connection"));
+    }
+
+    [Fact]
+    public async Task Connection_samples_are_kept_while_the_api_is_away_and_then_sent_in_order()
+    {
+        _api.MonitorConnection = true;
+        _api.Override = (action, count) => action == "connection" && count <= 5 ? throw new HttpRequestException("connection refused") : null;
+        await RunUntil(() => _api.Count("connection") >= 7);
+
+        var sizes = _api.Requests.Where(r => r.Action == "connection").Select(r => JsonDocument.Parse(r.Body).RootElement.GetProperty("samples")).ToList();
+        Assert.Equal([1, 2, 3, 4, 5, 6, 1], sizes.Take(7).Select(s => s.GetArrayLength()));
+        var times = sizes[5].EnumerateArray().Select(s => s.GetProperty("measuredAt").GetDateTime()).ToList();
+        Assert.Equal(times.Order(), times);
+    }
+
+    [Fact]
+    public async Task The_sample_buffer_is_bounded()
+    {
+        _api.MonitorConnection = true;
+        _api.Override = (action, _) => action == "connection" ? throw new HttpRequestException("connection refused") : null;
+        await _worker.StartAsync(CancellationToken.None);
+        for (var i = 0; i < 3000 && _scanner.Samples < AgentWorker.MaxBufferedSamples + 10; i++)
+            await Task.Delay(10);
+
+        var last = JsonDocument.Parse(_api.Requests.Last(r => r.Action == "connection").Body).RootElement.GetProperty("samples");
+        Assert.Equal(AgentWorker.MaxBufferedSamples, last.GetArrayLength());
+    }
+
+    [Fact]
+    public async Task A_failed_sample_counts_only_while_this_pc_is_still_on_the_network()
+    {
+        _api.MonitorConnection = true;
+        _scanner.InternetMs = null;
+        await RunUntil(() => _api.Count("connection") >= 1);
+        Assert.Equal(JsonValueKind.Null, _api.Body("connection").GetProperty("samples")[0].GetProperty("internetMs").ValueKind);
+
+        // The scan keeps the worker from noticing that the adapter went away.
+        _scanner.Scan = token => Task.Delay(Timeout.Infinite, token);
+        _api.Jobs.Enqueue(Job());
+        await WaitFor(() => _scanner.Scans == 1);
+        _scanner.Network = null;
+        await Task.Delay(50);
+        var sent = _api.Count("connection");
+        var samples = _scanner.Samples;
+        await WaitFor(() => _scanner.Samples >= samples + 3);
+        Assert.Equal(sent, _api.Count("connection"));
+    }
+
     private void AssertFailed(string reason)
     {
         Assert.Equal(0, _api.Count("results"));
@@ -277,6 +370,7 @@ public sealed class AgentWorkerTests : IDisposable
         public ConcurrentQueue<string> Jobs { get; } = new();
         public Func<string, int, HttpResponseMessage?>? Override { get; set; }
         public bool CancelScans { get; set; }
+        public volatile bool MonitorConnection;
         public int PollsAfterClaim => Volatile.Read(ref _pollsAfterClaim);
 
         public int Count(string action) => Requests.Count(r => r.Action == action);
@@ -296,7 +390,7 @@ public sealed class AgentWorkerTests : IDisposable
             var json = action switch
             {
                 "register" => $$"""{ "agentId": "{{AgentId}}", "networkId": "{{Guid.NewGuid()}}" }""",
-                "heartbeat" => $$"""{ "cancelCurrentScan": {{(CancelScans && body.Contains(ScanId.ToString()) ? "true" : "false")}} }""",
+                "heartbeat" => $$"""{ "cancelCurrentScan": {{(CancelScans && body.Contains(ScanId.ToString()) ? "true" : "false")}}{{(MonitorConnection ? """, "monitorConnection": true""" : "")}} }""",
                 "next" when Jobs.TryDequeue(out var job) => job,
                 _ => null,
             };
@@ -344,6 +438,15 @@ public sealed class AgentWorkerTests : IDisposable
         {
             await RunAsync(cancellationToken);
             return new SpeedResult(93.5, 20, 12);
+        }
+
+        public volatile int Samples;
+        public double? InternetMs { get; set; } = 12;
+
+        public Task<ConnectionSample> MeasureConnectionAsync(LocalNetwork network, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref Samples);
+            return Task.FromResult(new ConnectionSample(DateTime.UtcNow, true, 2.5, InternetMs, 20));
         }
 
         private async Task RunAsync(CancellationToken cancellationToken)

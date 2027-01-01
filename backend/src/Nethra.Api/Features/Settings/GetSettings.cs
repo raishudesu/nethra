@@ -3,10 +3,13 @@ using Nethra.Infrastructure.Persistence;
 
 namespace Nethra.Api.Features.Settings;
 
-public record SettingsResponse(int QuickScanSeconds, int FullScanSeconds, int OfflineThreshold, int GoneAfterHours, bool ServiceInspectionEnabled)
+public record SettingsResponse(
+    int QuickScanSeconds, int FullScanSeconds, int OfflineThreshold, int GoneAfterHours, bool ServiceInspectionEnabled,
+    bool ConnectionMonitorEnabled)
 {
     public SettingsResponse(Domain.Entities.Settings settings) : this(
-        settings.QuickScanSeconds, settings.FullScanSeconds, settings.OfflineThreshold, settings.GoneAfterHours, settings.ServiceInspectionEnabled)
+        settings.QuickScanSeconds, settings.FullScanSeconds, settings.OfflineThreshold, settings.GoneAfterHours, settings.ServiceInspectionEnabled,
+        settings.ConnectionMonitorEnabled)
     {
     }
 }

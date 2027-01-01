@@ -9,7 +9,7 @@ namespace Nethra.Api.Features.Settings;
 public record UpdateSettingsRequest(
     [Range(10, 86400)] int QuickScanSeconds, [Range(10, 86400)] int FullScanSeconds, [Range(1, 100)] int OfflineThreshold,
     [Range(0, 8760)] int GoneAfterHours,
-    bool ServiceInspectionEnabled);
+    bool ServiceInspectionEnabled, bool ConnectionMonitorEnabled);
 
 public static class UpdateSettings
 {
@@ -25,6 +25,7 @@ public static class UpdateSettings
         settings.OfflineThreshold = request.OfflineThreshold;
         settings.GoneAfterHours = request.GoneAfterHours;
         settings.ServiceInspectionEnabled = request.ServiceInspectionEnabled;
+        settings.ConnectionMonitorEnabled = request.ConnectionMonitorEnabled;
         await db.SaveChangesAsync(ct);
         logger.LogInformation("Settings changed: {Settings}", request);
         await hub.NotifyChangedAsync();

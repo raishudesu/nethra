@@ -11,6 +11,7 @@ using Nethra.Api;
 using Nethra.Api.Features.Agents;
 using Nethra.Api.Features.Alerts;
 using Nethra.Api.Features.Auth;
+using Nethra.Api.Features.Connection;
 using Nethra.Api.Features.Devices;
 using Nethra.Api.Features.Monitoring;
 using Nethra.Api.Features.Overview;
@@ -117,6 +118,7 @@ CreateScan.Map(api);
 GetScans.Map(api);
 GetScan.Map(api);
 CancelScan.Map(api);
+GetConnection.Map(api);
 GetAlerts.Map(api);
 ReadAlerts.Map(api);
 CreateSpeedTest.Map(api);
@@ -131,6 +133,7 @@ ClaimJob.Map(agents);
 SubmitResults.Map(agents);
 SubmitServices.Map(agents);
 SubmitSpeed.Map(agents);
+SubmitConnection.Map(agents);
 CompleteJob.Map(agents);
 
 await using (var scope = app.Services.CreateAsyncScope())

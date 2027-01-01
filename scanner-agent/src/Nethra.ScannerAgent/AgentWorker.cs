@@ -6,18 +6,23 @@ public sealed class AgentWorker(NethraApi api, INetworkScanner scanner, ILogger<
 {
     internal TimeSpan PollInterval { get; init; } = TimeSpan.FromSeconds(3);
     internal TimeSpan HeartbeatInterval { get; init; } = TimeSpan.FromSeconds(10);
+    internal TimeSpan ConnectionInterval { get; init; } = TimeSpan.FromSeconds(30);
     internal TimeSpan FirstRetryDelay { get; init; } = TimeSpan.FromSeconds(1);
     internal TimeSpan BadKeyRetryDelay { get; init; } = TimeSpan.FromMinutes(1);
+
+    // Two hours. The oldest samples go first, because the newest ones tell whether the connection works now.
+    internal const int MaxBufferedSamples = 240;
 
     private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan JobLease = TimeSpan.FromSeconds(60);
 
     private Registration? _registration;
     private volatile ActiveJob? _activeJob;
+    private volatile bool _monitorConnection;
     private string? _lastProblem;
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        Task.WhenAll(RunJobsAsync(stoppingToken), SendHeartbeatsAsync(stoppingToken));
+        Task.WhenAll(RunJobsAsync(stoppingToken), SendHeartbeatsAsync(stoppingToken), MonitorConnectionAsync(stoppingToken));
 
     private async Task RunJobsAsync(CancellationToken stoppingToken)
     {
@@ -75,7 +80,7 @@ public sealed class AgentWorker(NethraApi api, INetworkScanner scanner, ILogger<
 
         Volatile.Write(ref _registration, null);
         var agentId = await api.RegisterAsync(Environment.MachineName, network, stoppingToken);
-        await api.HeartbeatAsync(agentId, null, stoppingToken);
+        _monitorConnection = (await api.HeartbeatAsync(agentId, null, stoppingToken)).MonitorConnection;
         var registration = new Registration(agentId, network);
         Volatile.Write(ref _registration, registration);
         logger.LogInformation("Registered for {Subnet} on adapter {Adapter}", network.Subnet, network.Name);
@@ -87,7 +92,7 @@ public sealed class AgentWorker(NethraApi api, INetworkScanner scanner, ILogger<
         logger.LogInformation("Scan {ScanId} started: {ScanType}, attempt {Attempt}", job.ScanId, job.ScanType, job.Attempt);
         // Not disposed, because a late heartbeat answer can still cancel it.
         var cancelledByApi = new CancellationTokenSource();
-        _activeJob = new ActiveJob(job.ScanId, cancelledByApi);
+        _activeJob = new ActiveJob(job.ScanId, job.ScanType, cancelledByApi);
         try
         {
             string? error;
@@ -202,7 +207,9 @@ public sealed class AgentWorker(NethraApi api, INetworkScanner scanner, ILogger<
             var job = _activeJob;
             try
             {
-                if (await api.HeartbeatAsync(registration.AgentId, job?.ScanId, stoppingToken))
+                var answer = await api.HeartbeatAsync(registration.AgentId, job?.ScanId, stoppingToken);
+                _monitorConnection = answer.MonitorConnection;
+                if (answer.CancelCurrentScan)
                     job?.Cancellation.Cancel();
             }
             catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
@@ -215,6 +222,75 @@ public sealed class AgentWorker(NethraApi api, INetworkScanner scanner, ILogger<
                 // The job loop meets the same problem and reports it.
                 logger.LogDebug(ex, "Heartbeat failed");
             }
+        }
+    }
+
+    /// <summary>Has its own loop, so that a long scan leaves no hole in the samples and a slow sample delays nothing else.</summary>
+    private async Task MonitorConnectionAsync(CancellationToken stoppingToken)
+    {
+        var samples = new Queue<ConnectionSample>();
+        LocalNetwork? measured = null;
+        using var timer = new PeriodicTimer(ConnectionInterval);
+        while (await timer.WaitForNextTickAsync(stoppingToken))
+        {
+            if (!_monitorConnection)
+            {
+                samples.Clear();
+                continue;
+            }
+            if (Volatile.Read(ref _registration) is not { } registration)
+                continue;
+            // Samples of one network must not be stored for another.
+            if (registration.Network != measured)
+                samples.Clear();
+            measured = registration.Network;
+
+            try
+            {
+                if (await MeasureConnectionAsync(registration.Network, stoppingToken) is { } sample)
+                    samples.Enqueue(sample);
+                if (samples.Count > MaxBufferedSamples)
+                    samples.Dequeue();
+                if (samples.Count == 0)
+                    continue;
+
+                await api.SubmitConnectionAsync(registration.AgentId, samples, stoppingToken);
+                samples.Clear();
+            }
+            catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.BadRequest)
+            {
+                logger.LogWarning("The API refused {Count} connection samples: {Message}", samples.Count, ex.Message);
+                samples.Clear();
+            }
+            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+            {
+                // The samples stay for the next time. The job loop meets the same problem and reports it.
+                logger.LogDebug(ex, "The connection samples could not be sent");
+            }
+        }
+    }
+
+    /// <summary>Returns null when the sample would say nothing about the connection.</summary>
+    private async Task<ConnectionSample?> MeasureConnectionAsync(LocalNetwork network, CancellationToken stoppingToken)
+    {
+        // A speed test fills the line, which looks like a bad connection.
+        if (_activeJob is { ScanType: "SpeedTest" })
+            return null;
+        var sample = await scanner.MeasureConnectionAsync(network, stoppingToken);
+        if (_activeJob is { ScanType: "SpeedTest" })
+            return null;
+        if (sample.InternetMs is not null)
+            return sample;
+
+        try
+        {
+            // Without this PC on the network, nobody knows how the connection is. Detecting can block for 3 seconds.
+            var current = await Task.Factory.StartNew(scanner.Detect, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            return current == network ? sample : null;
+        }
+        catch (NoUsableNetworkException)
+        {
+            return null;
         }
     }
 
@@ -251,5 +327,5 @@ public sealed class AgentWorker(NethraApi api, INetworkScanner scanner, ILogger<
 
     private sealed record Registration(Guid AgentId, LocalNetwork Network);
 
-    private sealed record ActiveJob(Guid ScanId, CancellationTokenSource Cancellation);
+    private sealed record ActiveJob(Guid ScanId, string ScanType, CancellationTokenSource Cancellation);
 }
