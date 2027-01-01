@@ -10,7 +10,7 @@ Finds the devices on your home network and keeps track of them: IP address, MAC 
 | `frontend/` | Next.js dashboard |
 | `scanner-agent/` | Windows program that scans the network. It runs outside Docker because containers cannot see the Wi-Fi network directly. |
 | `deployment/` | Proxy settings, and scripts for the Windows service, the firewall and backups |
-| `docs/` | The original plan and the [API contracts](docs/api-contracts.md) |
+| `docs/` | The original plan, [architecture](docs/architecture.md), [database](docs/database-schema.md), [scanner](docs/scanner-design.md), [security](docs/security.md) and [API contracts](docs/api-contracts.md) |
 
 ## Requirements
 
@@ -130,7 +130,17 @@ It asks first, stops the API, saves the current state as one more backup, restor
 
 ## Port inspection
 
-Off by default. Set `SERVICE_INSPECTION_ENABLED=true` in `.env` and run `docker compose up -d` to get an "Inspect ports" button on each device page. It checks one device at a time, against a short fixed list of ports. Use it only on networks you own.
+Off by default. Turn it on under Settings in the dashboard to get an "Inspect ports" button on each device page. It checks one device at a time, against a short fixed list of ports. Use it only on networks you own.
+
+## Settings
+
+The scan intervals, the number of missed scans before a device is offline, and port inspection are changed on the Settings page. `QUICK_SCAN_SECONDS`, `FULL_SCAN_SECONDS` and `SERVICE_INSPECTION_ENABLED` in `.env` are only used at the first start with an empty database, or at the first start after an upgrade from a version without this page.
+
+## Speed test
+
+The Speed test page measures the internet connection of the PC that runs the scanner agent. It runs only when you start it, and can use several hundred megabytes on a fast line. The test data goes to and from `speed.cloudflare.com`, so Cloudflare sees your public IP address.
+
+After an upgrade, also update the scanner agent. An older agent fails every speed test, and ignores the options of a full scan.
 
 ## Test
 
@@ -147,7 +157,7 @@ cd ../frontend; pnpm install; pnpm test; pnpm lint; pnpm typecheck
 - Nethra is made for a home network. Do not forward its ports from the internet.
 - Docker Desktop starts when you sign in to Windows. Before that the service runs, but it has no API to report to.
 - Phones and laptops often use a private (randomized) MAC address. Those have no manufacturer, and a device that changes its MAC address appears as a new device.
-- A sleeping device can miss a scan. It is shown as offline after 3 missed scans in a row.
+- A sleeping device can miss a scan. It is shown as offline after 3 missed scans in a row, or the number you choose under Settings.
 - Names and models are only known for devices that announce them over mDNS or SSDP. Any device can announce a false name.
 - The topology page shows which devices share the network with the router. A scan cannot see switches, access points or cables.
-- Old scans and events are never deleted.
+- Which scan found which device is kept for 30 days. Old scans, events and speed tests are never deleted.

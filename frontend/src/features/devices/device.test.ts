@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Device } from "../../lib/types.ts";
-import { deviceName, effectiveType, filterDevices } from "./device.ts";
+import { countTypes, deviceName, effectiveType, filterDevices } from "./device.ts";
 import { advertisedServiceLabel } from "./services.ts";
 
 const base: Device = {
@@ -52,4 +52,12 @@ test("deviceName falls back to advertised name, hostname, then MAC address", () 
   assert.equal(deviceName({ ...base, advertisedName: "Bravia" }), "Bravia");
   assert.equal(deviceName(base), "living-tv");
   assert.equal(deviceName(bare), "02:00:00:00:00:02");
+});
+
+test("countTypes merges typed and detected types and puts unknown last", () => {
+  const typed = (deviceType: string | null, detectedType: Device["detectedType"] = null): Device => ({ ...base, deviceType, detectedType });
+  assert.deepEqual(countTypes([typed(null), typed(null), typed(null), typed("Phone"), typed("tv"), typed(null, "TV")]), [
+    { label: "tv", count: 2 }, { label: "Phone", count: 1 }, { label: "Not known", count: 3 },
+  ]);
+  assert.deepEqual(countTypes([]), []);
 });

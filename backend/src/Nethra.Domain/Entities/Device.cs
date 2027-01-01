@@ -2,7 +2,7 @@ namespace Nethra.Domain.Entities;
 
 public class Device
 {
-    public const int MissesBeforeChange = 3;
+    public const int MissesBeforeIpChange = 3;
 
     public Guid Id { get; init; } = Guid.CreateVersion7();
     public Guid NetworkId { get; init; }
@@ -73,9 +73,9 @@ public class Device
     }
 
     /// <summary>Counts one completed scan that did not find this device.</summary>
-    public void MissCycle(DateTimeOffset now)
+    public void MissCycle(DateTimeOffset now, int offlineThreshold)
     {
-        if (Status == DeviceStatus.Online && ++MissedCycles >= MissesBeforeChange)
+        if (Status == DeviceStatus.Online && ++MissedCycles >= offlineThreshold)
         {
             Status = DeviceStatus.Offline;
             AddEvent(DeviceEventType.Offline, null, now);
@@ -115,7 +115,7 @@ public class Device
         }
         // A scan can miss one address of a multi-address device. Only a brand new address proves a change
         // at once; falling back to another held address takes several scans, or the two would alternate.
-        else if (newAddress is not null || ++CurrentIpMisses >= MissesBeforeChange)
+        else if (newAddress is not null || ++CurrentIpMisses >= MissesBeforeIpChange)
         {
             var next = newAddress ?? ipAddresses[0];
             AddEvent(DeviceEventType.IpChanged, $"{IpAddress} -> {next}", at);

@@ -14,6 +14,8 @@ using Nethra.Api.Features.Devices;
 using Nethra.Api.Features.Monitoring;
 using Nethra.Api.Features.Overview;
 using Nethra.Api.Features.Scans;
+using Nethra.Api.Features.Settings;
+using Nethra.Api.Features.SpeedTests;
 using Nethra.Api.Hubs;
 using Nethra.Api.Middleware;
 using Nethra.Infrastructure.Persistence;
@@ -101,17 +103,23 @@ Login.Map(api);
 Logout.Map(api);
 GetSession.Map(api);
 GetOverview.Map(api);
+GetActivity.Map(api);
 GetDevices.Map(api);
 GetDevice.Map(api);
 UpdateDevice.Map(api);
 UpdateDeviceTrust.Map(api);
 GetDeviceHistory.Map(api);
+GetDeviceActivity.Map(api);
 GetDeviceServices.Map(api);
 InspectDevice.Map(api);
 CreateScan.Map(api);
 GetScans.Map(api);
 GetScan.Map(api);
 CancelScan.Map(api);
+CreateSpeedTest.Map(api);
+GetSpeedTests.Map(api);
+GetSettings.Map(api);
+UpdateSettings.Map(api);
 
 var agents = api.MapGroup("/agents").RequireAuthorization(AgentKeyHandler.Name);
 RegisterAgent.Map(agents);
@@ -119,9 +127,14 @@ Heartbeat.Map(agents);
 ClaimJob.Map(agents);
 SubmitResults.Map(agents);
 SubmitServices.Map(agents);
+SubmitSpeed.Map(agents);
 CompleteJob.Map(agents);
 
 await using (var scope = app.Services.CreateAsyncScope())
-    await scope.ServiceProvider.GetRequiredService<NethraDbContext>().Database.MigrateAsync();
+{
+    var db = scope.ServiceProvider.GetRequiredService<NethraDbContext>();
+    await db.Database.MigrateAsync();
+    await GetSettings.CreateMissingAsync(db, app.Services.GetRequiredService<IOptions<NethraOptions>>().Value);
+}
 
 await app.RunAsync();

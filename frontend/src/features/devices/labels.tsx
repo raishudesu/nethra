@@ -1,5 +1,7 @@
-import type { Device, DeviceStatus, TrustStatus } from "@/lib/types";
+import type { Device, DeviceStatus, DiscoverySource, TrustStatus } from "@/lib/types";
 import { effectiveType } from "./device";
+
+export const sourceLabels: Record<DiscoverySource, string> = { Arp: "ARP", Icmp: "ICMP (ping)", Mdns: "mDNS (Bonjour)", Ssdp: "SSDP (UPnP)" };
 
 export function StatusLabel({ status }: { status: DeviceStatus }) {
   const online = status === "Online";

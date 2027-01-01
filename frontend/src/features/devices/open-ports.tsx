@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Empty, ErrorText, Panel, QueryView, Time } from "@/components/ui";
 import type { DeviceDetail, DeviceServices, Overview } from "@/lib/types";
 import { useOverview } from "../overview/queries";
@@ -70,8 +71,7 @@ function Ports({ device, overview }: { device: DeviceDetail; overview: Overview 
       <div className="border-b border-line p-4">
         {overview.serviceInspectionEnabled ? <Inspect device={device} overview={overview} /> : (
           <p className="text-dim">
-            Port inspection is off. To turn it on, set <code className="font-mono wrap-anywhere text-ink">SERVICE_INSPECTION_ENABLED=true</code> in{" "}
-            <code className="font-mono text-ink">.env</code> and restart Nethra.
+            Port inspection is off. You can turn it on in the <Link href="/settings" className="link">settings</Link>.
           </p>
         )}
       </div>

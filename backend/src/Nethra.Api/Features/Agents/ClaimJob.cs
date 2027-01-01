@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 using Nethra.Infrastructure.Persistence;
 using Nethra.Api.Hubs;
 using Nethra.Domain;
@@ -8,7 +7,8 @@ using Nethra.Domain.Entities;
 
 namespace Nethra.Api.Features.Agents;
 
-public record JobResponse(Guid ScanId, ScanType ScanType, string Subnet, int Attempt, int TimeoutSeconds, JobTarget? Target);
+public record JobResponse(Guid ScanId, ScanType ScanType, string Subnet, int Attempt, int TimeoutSeconds, JobTarget? Target,
+    List<DiscoverySource>? Sources);
 
 public record JobTarget(string IpAddress, string MacAddress);
 
@@ -20,8 +20,7 @@ public static class ClaimJob
         agents.MapGet("/jobs/next", HandleAsync).Produces<JobResponse>().Produces(StatusCodes.Status204NoContent);
 
     private static async Task<IResult> HandleAsync(
-        Guid agentId, NethraDbContext db, IHubContext<NetworkHub> hub, IOptions<NethraOptions> options, TimeProvider clock,
-        CancellationToken ct)
+        Guid agentId, NethraDbContext db, IHubContext<NetworkHub> hub, TimeProvider clock, CancellationToken ct)
     {
         var agent = await db.Agents.AsNoTracking().SingleOrDefaultAsync(a => a.Id == agentId, ct);
         if (agent is null)
@@ -41,7 +40,7 @@ public static class ClaimJob
         {
             // The device, the network and the setting can all have changed since the user asked.
             var device = await db.Devices.AsNoTracking().SingleOrDefaultAsync(d => d.Id == scan.TargetDeviceId, ct);
-            if (!options.Value.ServiceInspectionEnabled || device is not { Status: DeviceStatus.Online }
+            if (!(await db.GetSettingsAsync(ct)).ServiceInspectionEnabled || device is not { Status: DeviceStatus.Online }
                 || !Subnet.Contains(subnet, device.IpAddress))
             {
                 await FailPendingAsync(db, scan.Id, now, ct);
@@ -66,7 +65,7 @@ public static class ClaimJob
             return Results.NoContent();
 
         await hub.NotifyChangedAsync();
-        return Results.Ok(new JobResponse(scan.Id, scan.ScanType, subnet, attempt, TimeoutSeconds, target));
+        return Results.Ok(new JobResponse(scan.Id, scan.ScanType, subnet, attempt, TimeoutSeconds, target, scan.Sources));
     }
 
     private static async Task FailPendingAsync(NethraDbContext db, Guid scanId, DateTimeOffset now, CancellationToken ct)

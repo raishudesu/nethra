@@ -13,6 +13,11 @@ public class NethraDbContext(DbContextOptions<NethraDbContext> options) : DbCont
     public DbSet<DeviceAddress> DeviceAddresses => Set<DeviceAddress>();
     public DbSet<DeviceEvent> DeviceEvents => Set<DeviceEvent>();
     public DbSet<Scan> Scans => Set<Scan>();
+    public DbSet<DeviceObservation> DeviceObservations => Set<DeviceObservation>();
+    public DbSet<SpeedTest> SpeedTests => Set<SpeedTest>();
+    public DbSet<Settings> Settings => Set<Settings>();
+
+    public Task<Settings> GetSettingsAsync(CancellationToken ct) => Settings.AsNoTracking().SingleAsync(ct);
 
     public Task<Network?> GetActiveNetworkAsync(CancellationToken ct) =>
         Networks.AsNoTracking().SingleOrDefaultAsync(n => n.IsActive, ct);
@@ -73,11 +78,26 @@ public class NethraDbContext(DbContextOptions<NethraDbContext> options) : DbCont
         modelBuilder.Entity<Scan>(scan =>
         {
             scan.Ignore(s => s.IsActive);
+            scan.Ignore(s => s.IsDiscovery);
             scan.HasIndex(s => new { s.NetworkId, s.CreatedAt });
             scan.HasIndex(s => s.NetworkId, "IX_Scans_OneActivePerNetwork").IsUnique()
                 .HasFilter("\"Status\" IN ('Pending', 'Running')");
             scan.HasOne<Network>().WithMany().HasForeignKey(s => s.NetworkId);
             scan.HasOne<Device>().WithMany().HasForeignKey(s => s.TargetDeviceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<DeviceObservation>(observation =>
+        {
+            observation.HasKey(o => new { o.ScanId, o.DeviceId });
+            observation.HasIndex(o => o.ObservedAt);
+            observation.HasOne<Scan>().WithMany().HasForeignKey(o => o.ScanId);
+            observation.HasOne<Device>().WithMany().HasForeignKey(o => o.DeviceId);
+        });
+
+        modelBuilder.Entity<SpeedTest>(speedTest =>
+        {
+            speedTest.HasKey(t => t.ScanId);
+            speedTest.HasOne<Scan>().WithOne().HasForeignKey<SpeedTest>(t => t.ScanId);
         });
 
         // Ids are created in code. Without this, EF takes a child that already has an id for an existing row.

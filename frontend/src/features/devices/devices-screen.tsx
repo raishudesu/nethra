@@ -168,7 +168,7 @@ function DevicesHeader({ devices }: { devices: ReturnType<typeof useDevices> }) 
 
   const refresh = () => {
     start.reset();
-    if (overview.data?.agent?.connected && !activeScan) start.mutate("Quick");
+    if (overview.data?.agent?.connected && !activeScan) start.mutate({ scanType: "Quick" });
     else {
       void devices.refetch();
       void overview.refetch();

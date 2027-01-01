@@ -35,7 +35,7 @@ public static class SubmitResults
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         if (await db.LockScanAsync(scanId, ct) is not { } scan)
             return Results.Problem("The scan does not exist.", statusCode: StatusCodes.Status404NotFound);
-        if (JobResults.Refuse(scan, isServiceResult: false, request.AgentId, request.Attempt) is { } refusal)
+        if (JobResults.Refuse(scan, scan.IsDiscovery, request.AgentId, request.Attempt) is { } refusal)
             return refusal;
 
         var network = await db.Networks.AsNoTracking().SingleAsync(n => n.Id == scan.NetworkId, ct);
@@ -55,6 +55,9 @@ public static class SubmitResults
             .Where(d => d.NetworkId == network.Id && macAddresses.Contains(d.MacAddress))
             .ToDictionaryAsync(d => d.MacAddress, ct);
 
+        // An earlier attempt can have stored its results and failed after that.
+        await db.DeviceObservations.Where(o => o.ScanId == scan.Id).ExecuteDeleteAsync(ct);
+
         foreach (var sighting in sightings)
         {
             // A router can answer for several addresses. Its gateway address is the useful one to show.
@@ -72,6 +75,7 @@ public static class SubmitResults
                 sighting.SelectMany(d => d.DiscoverySources).Distinct().Order().ToList(),
                 observedAt);
             StoreAdvertised(device, sighting);
+            db.DeviceObservations.Add(new DeviceObservation { ScanId = scan.Id, DeviceId = device.Id, ObservedAt = observedAt });
         }
 
         scan.StoreResults(sightings.Count);

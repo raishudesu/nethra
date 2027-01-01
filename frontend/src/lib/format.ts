@@ -14,6 +14,10 @@ export function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" });
 }
 
+export function formatHour(iso: string): string {
+  return new Date(iso).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" });
+}
+
 export function formatDuration(startMs: number, endMs: number): string {
   const seconds = Math.max(0, Math.round((endMs - startMs) / 1000));
   if (seconds < 60) return `${seconds} s`;

@@ -49,15 +49,15 @@ public class DomainTests
     public void Device_goes_offline_after_three_missed_cycles_in_a_row()
     {
         var device = NewDevice("192.168.1.4");
-        device.MissCycle(Start);
-        device.MissCycle(Start);
+        device.MissCycle(Start, 3);
+        device.MissCycle(Start, 3);
         See(device, 1, "192.168.1.4");
-        device.MissCycle(Start);
-        device.MissCycle(Start);
+        device.MissCycle(Start, 3);
+        device.MissCycle(Start, 3);
         Assert.Equal(DeviceStatus.Online, device.Status);
 
-        device.MissCycle(Start);
-        device.MissCycle(Start);
+        device.MissCycle(Start, 3);
+        device.MissCycle(Start, 3);
         Assert.Equal(DeviceStatus.Offline, device.Status);
         Assert.Single(device.Events, e => e.Type == DeviceEventType.Offline);
     }

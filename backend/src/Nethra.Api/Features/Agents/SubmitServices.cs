@@ -33,7 +33,7 @@ public static class SubmitServices
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         if (await db.LockScanAsync(scanId, ct) is not { } scan)
             return Results.Problem("The scan does not exist.", statusCode: StatusCodes.Status404NotFound);
-        if (JobResults.Refuse(scan, isServiceResult: true, request.AgentId, request.Attempt) is { } refusal)
+        if (JobResults.Refuse(scan, scan.ScanType == ScanType.Services, request.AgentId, request.Attempt) is { } refusal)
             return refusal;
 
         var device = await db.Devices.SingleAsync(d => d.Id == scan.TargetDeviceId, ct);

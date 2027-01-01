@@ -27,7 +27,7 @@ if (scanOnce)
     {
         var network = scanner.Detect();
         Console.WriteLine($"Scanning {network.Subnet} on '{network.Name}', gateway {network.Gateway} ({network.GatewayMac ?? "MAC unknown"})");
-        var devices = await scanner.ScanAsync(network, ScanType.Full, CancellationToken.None);
+        var devices = await scanner.ScanAsync(network, ScanType.Full, null, CancellationToken.None);
         Console.WriteLine($"{"IP",-16}{"MAC",-19}{"Hostname",-40}Sources");
         foreach (var device in devices)
         {

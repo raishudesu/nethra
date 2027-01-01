@@ -1,19 +1,18 @@
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Nethra.Infrastructure.Persistence;
-using Microsoft.Extensions.Options;
 using Nethra.Api.Hubs;
 using Nethra.Domain;
 using Nethra.Domain.Entities;
 
 namespace Nethra.Api.Features.Monitoring;
 
-/// <summary>Ends expired leases, reports agent connectivity changes and creates the scheduled scans.</summary>
+/// <summary>Ends expired leases, deletes old observations, reports agent connectivity changes and creates the scheduled scans.</summary>
 public class NetworkMonitor(
-    IServiceScopeFactory scopes, IHubContext<NetworkHub> hub, IOptions<NethraOptions> options, TimeProvider clock,
-    ILogger<NetworkMonitor> logger) : BackgroundService
+    IServiceScopeFactory scopes, IHubContext<NetworkHub> hub, TimeProvider clock, ILogger<NetworkMonitor> logger) : BackgroundService
 {
     private bool? _agentConnected;
+    private DateTimeOffset _nextCleanup;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -39,6 +38,12 @@ public class NetworkMonitor(
         var now = clock.GetUtcNow();
 
         await ExpireLeasesAsync(db, now, ct);
+        if (now >= _nextCleanup)
+        {
+            var oldest = now - DeviceObservation.Retention;
+            await db.DeviceObservations.Where(o => o.ObservedAt < oldest).ExecuteDeleteAsync(ct);
+            _nextCleanup = now.AddHours(1);
+        }
 
         if (await db.GetActiveNetworkAsync(ct) is not { } network)
             return;
@@ -83,12 +88,14 @@ public class NetworkMonitor(
             return;
 
         // Any discovery scan counts, manual ones too, and a full scan does everything a quick one does.
-        var fullSince = now.AddSeconds(-options.Value.FullScanSeconds);
-        var quickSince = now.AddSeconds(-options.Value.QuickScanSeconds);
+        // A full scan with chosen sources only counts as a quick one.
+        var settings = await db.GetSettingsAsync(ct);
+        var fullSince = now.AddSeconds(-settings.FullScanSeconds);
+        var quickSince = now.AddSeconds(-settings.QuickScanSeconds);
         ScanType type;
-        if (!await scans.AnyAsync(s => s.ScanType == ScanType.Full && s.CreatedAt > fullSince, ct))
+        if (!await scans.AnyAsync(s => s.ScanType == ScanType.Full && s.Sources == null && s.CreatedAt > fullSince, ct))
             type = ScanType.Full;
-        else if (!await scans.AnyAsync(s => s.ScanType != ScanType.Services && s.CreatedAt > quickSince, ct))
+        else if (!await scans.AnyAsync(s => (s.ScanType == ScanType.Quick || s.ScanType == ScanType.Full) && s.CreatedAt > quickSince, ct))
             type = ScanType.Quick;
         else
             return;

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import type { Device, DeviceDetail, DeviceEvent, DeviceServices, Scan, TrustStatus } from "@/lib/types";
+import type { Device, DeviceActivity, DeviceDetail, DeviceEvent, DeviceServices, Scan, TrustStatus } from "@/lib/types";
 
 const path = (id: string) => `/devices/${encodeURIComponent(id)}`;
 
@@ -14,6 +14,12 @@ export const useDeviceHistory = (id: string) =>
   useQuery({
     queryKey: ["devices", id, "history"],
     queryFn: ({ signal }) => api<DeviceEvent[]>(`${path(id)}/history`, { signal }),
+  });
+
+export const useDeviceActivity = (id: string) =>
+  useQuery({
+    queryKey: ["devices", id, "activity"],
+    queryFn: ({ signal }) => api<DeviceActivity[]>(`${path(id)}/activity`, { signal }),
   });
 
 export const useDeviceServices = (id: string) =>

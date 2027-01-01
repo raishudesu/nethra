@@ -12,6 +12,25 @@ export function effectiveType(device: Device): { label: string; detected: boolea
   return device.detectedType ? { label: detectedTypeLabel(device.detectedType), detected: true } : null;
 }
 
+/** The number of devices of each type, the largest first. Devices without a type come last. */
+export function countTypes(devices: Device[]): { label: string; count: number }[] {
+  const counts = new Map<string, { label: string; count: number }>();
+  let unknown = 0;
+  for (const device of devices) {
+    const label = effectiveType(device)?.label;
+    if (!label) {
+      unknown++;
+      continue;
+    }
+    // A typed "tv" is the same type as a detected "TV".
+    const entry = counts.get(label.toLowerCase()) ?? { label, count: 0 };
+    entry.count++;
+    counts.set(label.toLowerCase(), entry);
+  }
+  const types = [...counts.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  return unknown ? [...types, { label: "Not known", count: unknown }] : types;
+}
+
 export type DeviceFilter = { text: string; status: DeviceStatus | ""; trust: TrustStatus | "" };
 
 export function filterDevices(devices: Device[], { text, status, trust }: DeviceFilter): Device[] {

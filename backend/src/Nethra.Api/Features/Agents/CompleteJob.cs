@@ -45,14 +45,14 @@ public static class CompleteJob
         else
         {
             scan.Complete(now);
-            // A services scan looks at one device only, so it says nothing about the others.
-            if (scan.ScanType != ScanType.Services)
+            if (scan.IsDiscovery)
             {
+                var threshold = (await db.GetSettingsAsync(ct)).OfflineThreshold;
                 var missed = await db.Devices
                     .Where(d => d.NetworkId == scan.NetworkId && d.Status == DeviceStatus.Online && d.LastSeenScanId != scan.Id)
                     .ToListAsync(ct);
                 foreach (var device in missed)
-                    device.MissCycle(now);
+                    device.MissCycle(now, threshold);
             }
         }
 

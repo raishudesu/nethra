@@ -1,9 +1,9 @@
-// Mirrors docs/api-contracts.md. Fields added in milestone 5 are optional, because an older API can still be running during an upgrade.
+// Mirrors docs/api-contracts.md. Newer fields are optional, because an older API can still be running during an upgrade.
 export type DeviceStatus = "Online" | "Offline";
 export type TrustStatus = "Unknown" | "Trusted" | "Untrusted";
 export type DetectedType =
   | "Router" | "Phone" | "Computer" | "TV" | "Speaker" | "Printer" | "Camera" | "Console" | "Storage" | "SmartHome";
-export type ScanType = "Quick" | "Full" | "Services";
+export type ScanType = "Quick" | "Full" | "Services" | "SpeedTest";
 export type ScanStatus = "Pending" | "Running" | "Completed" | "Failed" | "Cancelled";
 export type ScanTrigger = "Scheduled" | "Manual";
 export type DiscoverySource = "Arp" | "Icmp" | "Mdns" | "Ssdp";
@@ -22,6 +22,7 @@ export type Device = {
   advertisedName?: string | null;
   model?: string | null;
   detectedType?: DetectedType | null;
+  openTcpPorts?: number[];
   status: DeviceStatus;
   trustStatus: TrustStatus;
   firstSeenAt: string;
@@ -61,7 +62,21 @@ export type Scan = {
   attempts: number;
   error: string | null;
   targetDeviceId?: string | null;
+  sources?: DiscoverySource[] | null;
 };
+
+export type Settings = {
+  quickScanSeconds: number;
+  fullScanSeconds: number;
+  offlineThreshold: number;
+  serviceInspectionEnabled: boolean;
+};
+
+export type SpeedTest = { scanId: string; measuredAt: string; downloadMbps: number; uploadMbps: number; latencyMs: number };
+
+/** One hour of completed scans. */
+export type Activity = { start: string; scans: number; devices: number };
+export type DeviceActivity = { start: string; scans: number; seen: number };
 
 export type Overview = {
   totalDevices: number;
