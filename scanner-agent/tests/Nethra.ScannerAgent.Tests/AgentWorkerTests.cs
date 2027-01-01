@@ -339,6 +339,18 @@ public sealed class AgentWorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_sample_during_which_the_pc_slept_is_dropped()
+    {
+        _api.MonitorConnection = true;
+        _scanner.SampleTime = TimeSpan.FromMinutes(29);
+        await RunUntil(() => _scanner.Samples >= 3);
+        Assert.Equal(0, _api.Count("connection"));
+
+        _scanner.SampleTime = TimeSpan.Zero;
+        await WaitFor(() => _api.Count("connection") >= 1);
+    }
+
+    [Fact]
     public async Task Runs_a_tool_during_a_scan_and_goes_on_after_a_refused_result()
     {
         _api.Tools.Enqueue(Tool);
@@ -495,11 +507,12 @@ public sealed class AgentWorkerTests : IDisposable
 
         public volatile int Samples;
         public double? InternetMs { get; set; } = 12;
+        public TimeSpan SampleTime { get; set; }
 
         public Task<ConnectionSample> MeasureConnectionAsync(LocalNetwork network, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref Samples);
-            return Task.FromResult(new ConnectionSample(DateTime.UtcNow, true, 2.5, InternetMs, 20));
+            return Task.FromResult(new ConnectionSample(DateTime.UtcNow - SampleTime, true, 2.5, InternetMs, 20));
         }
 
         public ToolRequest? LastTool { get; private set; }

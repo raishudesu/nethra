@@ -29,6 +29,7 @@ Each sample pings the router and `1.1.1.1`, and asks the DNS servers of the netw
 - When neither the router nor `1.1.1.1` answers, the agent also asks for the router by ARP, because some routers ignore pings.
 - A failed sample is dropped when this PC is no longer on the network. It says nothing about the connection.
 - There are no samples during a speed test, which fills the line.
+- A sample that took more than 10 seconds is dropped, because the PC slept in the middle of it.
 - While the API is away, up to 240 samples (2 hours) wait in memory, and the oldest go first. They are lost when the agent stops.
 
 A network that blocks pings to `1.1.1.1` looks like an outage. Turn the monitor off there.

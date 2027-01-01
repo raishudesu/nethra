@@ -18,6 +18,8 @@ public sealed class AgentWorker(NethraApi api, INetworkScanner scanner, ILogger<
 
     private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan JobLease = TimeSpan.FromSeconds(60);
+    // Twice what a sample takes when nothing answers.
+    private static readonly TimeSpan MaxSampleTime = TimeSpan.FromSeconds(10);
 
     private Registration? _registration;
     private volatile ActiveJob? _activeJob;
@@ -330,6 +332,9 @@ public sealed class AgentWorker(NethraApi api, INetworkScanner scanner, ILogger<
             return null;
         var sample = await scanner.MeasureConnectionAsync(network, stoppingToken);
         if (_activeJob is { ScanType: "SpeedTest" })
+            return null;
+        // The PC slept during the sample, so its times include the sleep.
+        if (DateTime.UtcNow - sample.MeasuredAt > MaxSampleTime)
             return null;
         if (sample.InternetMs is not null)
             return sample;
